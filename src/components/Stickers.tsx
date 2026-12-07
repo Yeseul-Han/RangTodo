@@ -133,11 +133,14 @@ export function placeBox(g: StickerGeom, box: Box): Pick<Sticker, "area" | "x" |
 }
 
 /**
- * Stuck to a time on a scrolling grid and sitting over the day columns: cut where the grid scrolls.
- * One whose center is off the columns (e.g. over the list) is decoration beside the grid: never cut.
+ * Stuck to a time on a scrolling grid and lying within the day columns: cut where the grid scrolls.
+ * One that reaches past the columns (over the list, or a picture with wide see-through margins) is
+ * decoration beside the grid: never cut.
  */
 function clipsWithGrid(s: Sticker, b: Box | null, g: StickerGeom) {
-  return s.unit === "cell" && !!g.clip && !!g.cols && !!b && b.cx >= g.cols.left && b.cx <= g.cols.left + g.cols.width;
+  if (s.unit !== "cell" || !g.clip || !g.cols || !b) return false;
+  const slack = 24;
+  return b.cx - b.w / 2 >= g.cols.left - slack && b.cx + b.w / 2 <= g.cols.left + g.cols.width + slack;
 }
 
 /** Stuck to a time on a scrolling grid and scrolled out of sight */

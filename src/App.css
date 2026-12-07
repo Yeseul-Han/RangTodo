@@ -1142,3 +1142,11 @@ button {
 .sticker-bar > .btn-primary { margin-left: 4px; }
 /* A sticker stuck to a grid time, cut off at the grid's edges while the grid scrolls */
 .sticker-clip { position: absolute; inset: 0; pointer-events: none; }
+
+/* Saved file could not be read (App.loadFailed) */
+.load-failed {
+  position: absolute; left: 12px; right: 12px; top: 44px; z-index: 40;
+  padding: 10px 12px; border-radius: var(--ctl-radius, 8px);
+  background: var(--pop-bg); color: var(--pop-text); border: 1px solid var(--c-accent);
+  font-size: calc(12px * var(--fs, 1)); line-height: 1.5;
+}

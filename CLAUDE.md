@@ -175,3 +175,6 @@ src-tauri/
 - CSS `zoom` 안에서도 `getBoundingClientRect`·`clientX`는 화면 px라 비율 계산(TimeGrid)은 그대로 맞다. 하지만 px 값을 그대로 style에 넣으면(`left`, 너비) zoom배가 되니 나눈다. 마우스 좌표로 놓는 팝업은 zoom 밖(.widget 바로 아래)에 둔다.
 - 캔버스 그라디언트에 `"transparent"`를 끝 색으로 쓰면 투명한 **검정**으로 섞여 밝은 그림에 회색 테두리가 생긴다. 같은 색의 alpha 0을 쓴다 (`backgrounds.ts` `clearOf`).
 - 내장 브라우저 미리보기 창이 좁으면 스크린샷이 뷰포트 일부만 찍힌다. 수치는 JS로 재고, 그림은 760×500 이하로 줄여서 본다.
+- `loadState()`는 파일이 없으면 null, 읽기 실패면 **throw**. App은 실패하면 다시 시도하고, 끝내 안 되면 `loadFailed`로 경고만 띄우고 `loaded`를 켜지 않는다(= 저장 안 함). 예시 데이터로 사용자 파일을 덮어쓰면 안 된다.
+- 실제 위젯의 DOM·콘솔을 보려면 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223 npm run tauri dev`로 켜고 `http://127.0.0.1:9223/json`의 webSocketDebuggerUrl로 `Runtime.evaluate` (Node 22 내장 WebSocket으로 짧은 스크립트).
+- `npx tsc -b`는 `vite.config.js`·`*.tsbuildinfo`를 만든다(.gitignore에 있음). 타입 확인은 `npx tsc --noEmit -p tsconfig.json` 또는 `npm run build`.

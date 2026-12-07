@@ -259,6 +259,8 @@ export default function App() {
   /** The "정말 …?" popup, if one is open */
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const [tutorialSeen, setTutorialSeen] = useState(true);
+  /** The saved file exists but could not be read: nothing is saved this session */
+  const [loadFailed, setLoadFailed] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [listDrag, setListDrag] = useState<ListDrag | null>(null);
   const gridApi = useRef<GridApi | null>(null);
@@ -407,7 +409,8 @@ export default function App() {
   // ---------- load / save ----------
 
   useEffect(() => {
-    loadState().then((s) => {
+    let tries = 0;
+    const apply = (s: Awaited<ReturnType<typeof loadState>>) => {
       history.reset(Array.isArray(s?.tasks) ? s.tasks : SAMPLE_TASKS);
       if (Array.isArray(s?.slots)) setSlots(s.slots);
       // First run: the routine box starts with an example to change into your own
@@ -439,7 +442,18 @@ export default function App() {
       // The config's alwaysOnBottom is not reliably applied at window creation on Windows.
       applyPin(!!s?.pinned);
       setLoaded(true);
-    });
+    };
+    // Reading failed (not "no file yet"): try again a few times. Until it works nothing is saved, so the
+    // example data shown meanwhile can never overwrite the user's file.
+    const load = () =>
+      loadState()
+        .then(apply)
+        .catch((e) => {
+          console.error("loadState failed", e);
+          if (++tries < 4) setTimeout(load, 1500);
+          else setLoadFailed(true);
+        });
+    load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1243,6 +1257,11 @@ export default function App() {
         />
       )}
 
+      {loadFailed && (
+        <div className="load-failed" role="alert">
+          저장된 시간표를 불러오지 못했어요. 데이터를 지키려고 지금은 저장하지 않아요. 트레이에서 종료한 뒤 다시 켜 주세요.
+        </div>
+      )}
       {confirmReq && <ConfirmDialog req={confirmReq} onClose={() => setConfirmReq(null)} />}
 
       {tutorialOpen && (

@@ -118,16 +118,15 @@ function migrate(raw: Record<string, unknown>): Partial<SavedState> {
   return data as Partial<SavedState>;
 }
 
+/**
+ * The saved state, or null when there is none yet (first run). Throws when it exists but could not be
+ * read: the caller must then not save, or the example data would overwrite the user's.
+ */
 export async function loadState(): Promise<Partial<SavedState> | null> {
-  try {
-    const raw = await invoke<string | null>("load_state");
-    if (!raw) return null;
-    const data = JSON.parse(raw);
-    return data && typeof data === "object" ? migrate(data) : null;
-  } catch (e) {
-    console.error("loadState failed", e);
-    return null;
-  }
+  const raw = await invoke<string | null>("load_state");
+  if (!raw) return null;
+  const data = JSON.parse(raw);
+  return data && typeof data === "object" ? migrate(data) : null;
 }
 
 export async function saveState(state: SavedState) {
