@@ -22,7 +22,8 @@
         "transparent": true,
         "resizable": true,
         "shadow": true,
-        "alwaysOnBottom": true
+        "alwaysOnBottom": true,
+        "dragDropEnabled": false
       }
     ],
     "security": {

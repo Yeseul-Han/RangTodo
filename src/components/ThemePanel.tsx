@@ -170,7 +170,10 @@ export function ThemePanel({ spec, slots, onChange, onSaveNew, onOverwrite, onLo
               <Stripe colors={s.spec.colors} />
               <div className="slot-info">
                 <div className="slot-name">{s.name}</div>
-                <div className="slot-meta">{s.spec.style === "paper" ? "종이" : "Glass"}</div>
+                <div className="slot-meta">
+                  {s.spec.style === "paper" ? "종이" : "Glass"}
+                  {s.stickers?.length ? ` · 스티커 ${s.stickers.length}개` : ""}
+                </div>
               </div>
               <button className="chip" onClick={() => onLoad(s.id)} title="이 테마로 바꾸기">
                 <Download size={13} /> 불러오기

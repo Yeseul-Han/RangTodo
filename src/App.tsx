@@ -11,7 +11,7 @@ import {
   Palette,
   Pin,
   PinOff,
-  Sticker,
+  Sticker as StickerIcon,
   X,
 } from "lucide-react";
 import { DEFAULT_THEME, applyTheme } from "./themes";
@@ -22,12 +22,23 @@ import { BlockEditor } from "./components/BlockEditor";
 import { BlockMenu } from "./components/BlockMenu";
 import { SlotPanel } from "./components/SlotPanel";
 import { ThemePanel } from "./components/ThemePanel";
+import { StickerFrames, StickerLayer, seedStickerUrl, useStickerUrls } from "./components/Stickers";
+import { StickerBar } from "./components/StickerBar";
 import { SparkleLayer, useSparkles } from "./components/Sparkles";
 import { useHistory } from "./hooks/useHistory";
-import { loadState, saveState, type PanelState, type RoutineSlot, type ViewMode } from "./lib/storage";
+import {
+  loadState,
+  pruneStickerFiles,
+  saveState,
+  saveStickerFile,
+  stickerExt,
+  type PanelState,
+  type RoutineSlot,
+  type ViewMode,
+} from "./lib/storage";
 import * as T from "./lib/tasks";
 import { DAY_NAMES, clamp, mondayOf } from "./lib/time";
-import type { Block, DayIndex, GridSettings, Task, ThemeSlot, ThemeSpec } from "./types";
+import type { Block, DayIndex, GridSettings, Sticker, Task, ThemeSlot, ThemeSpec } from "./types";
 import "./App.css";
 
 const appWindow = getCurrentWindow();
@@ -37,6 +48,18 @@ const DEFAULT_PANEL: PanelState = { open: true, width: 230 };
 const SAVE_DELAY_MS = 400;
 const DAY_MS = 86_400_000;
 const DRAG_THRESHOLD = 4;
+/** New stickers start this wide (CSS px) at most */
+const STICKER_START_PX = 150;
+
+/** Natural size of an image blob, for the sticker's aspect ratio. */
+function imageSize(url: string): Promise<{ w: number; h: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+    img.onerror = reject;
+    img.src = url;
+  });
+}
 
 /** The calendar day the grid treats as today: before the grid starts, after-midnight hours belong to yesterday. */
 function gridToday(grid: GridSettings) {
@@ -77,6 +100,12 @@ export default function App() {
   const [grid, setGrid] = useState<GridSettings>(DEFAULT_GRID);
   const [theme, setTheme] = useState<ThemeSpec>(DEFAULT_THEME);
   const [themeSlots, setThemeSlots] = useState<ThemeSlot[]>([]);
+  const stickerHist = useHistory<Sticker[]>([]);
+  const stickers = stickerHist.value;
+  /** Sticker being dragged right now (not in history until the gesture ends) */
+  const [stickerDraft, setStickerDraft] = useState<Sticker | null>(null);
+  const [stickerMode, setStickerMode] = useState(false);
+  const [stickerSel, setStickerSel] = useState<string | null>(null);
   const [pinned, setPinned] = useState(false);
   const [locked, setLocked] = useState(false);
   const [view, setView] = useState<ViewMode>("week");
@@ -121,6 +150,12 @@ export default function App() {
       setDayIdx(((t.getDay() + 6) % 7) as DayIndex);
       if (s?.theme?.colors?.length === 4) setTheme(s.theme);
       if (Array.isArray(s?.themeSlots)) setThemeSlots(s.themeSlots);
+      stickerHist.reset(Array.isArray(s?.stickers) ? s.stickers : []);
+      if (s) {
+        // Clean up image files that no layout uses any more (Rust only removes old ones).
+        const used = [...(s.stickers ?? []), ...(s.themeSlots ?? []).flatMap((t) => t.stickers ?? [])].map((x) => x.file);
+        pruneStickerFiles([...new Set(used)]);
+      }
       if (s?.locked) setLocked(true);
       if (s?.view === "day") setView("day");
       if (s?.panel) setPanel({ ...DEFAULT_PANEL, ...s.panel });
@@ -135,11 +170,11 @@ export default function App() {
   useEffect(() => {
     if (!loaded) return;
     const t = setTimeout(
-      () => saveState({ version: 4, tasks, slots, grid, theme, themeSlots, locked, pinned, view, panel }),
+      () => saveState({ version: 5, tasks, slots, grid, theme, themeSlots, stickers, locked, pinned, view, panel }),
       SAVE_DELAY_MS,
     );
     return () => clearTimeout(t);
-  }, [loaded, tasks, slots, grid, theme, themeSlots, locked, pinned, view, panel]);
+  }, [loaded, tasks, slots, grid, theme, themeSlots, stickers, locked, pinned, view, panel]);
 
   // ---------- theme ----------
 
@@ -319,6 +354,91 @@ export default function App() {
     setSelectedId(null);
   }
 
+  // ---------- stickers ----------
+
+  const shownStickers = useMemo(
+    () => (stickerDraft ? stickers.map((x) => (x.id === stickerDraft.id ? stickerDraft : x)) : stickers),
+    [stickers, stickerDraft],
+  );
+  const stickerUrls = useStickerUrls(useMemo(() => [...new Set(stickers.map((x) => x.file))], [stickers]));
+  const selectedSticker = shownStickers.find((x) => x.id === stickerSel) ?? null;
+
+  function commitSticker(next: Sticker) {
+    setStickerDraft(null);
+    stickerHist.set((list) => list.map((x) => (x.id === next.id ? next : x)));
+  }
+
+  function deleteSticker(id: string) {
+    setStickerDraft(null);
+    stickerHist.set((list) => list.filter((x) => x.id !== id));
+    setStickerSel(null);
+  }
+
+  /** Copy images into the app folder and place them (at the drop point, or the middle). */
+  async function addStickers(files: File[], at?: { x: number; y: number }) {
+    if (locked) return;
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    let i = 0;
+    for (const file of files) {
+      const ext = stickerExt(file.type);
+      if (!ext) continue;
+      try {
+        const bytes = await file.arrayBuffer();
+        const url = URL.createObjectURL(new Blob([bytes], { type: file.type }));
+        const size = await imageSize(url);
+        const name = await saveStickerFile(bytes, ext);
+        seedStickerUrl(name, url);
+        const px = Math.min(STICKER_START_PX, size.w);
+        const sticker: Sticker = {
+          id: crypto.randomUUID(),
+          file: name,
+          x: clamp((at?.x ?? W / 2) / W + i * 0.03, 0, 1),
+          y: clamp((at?.y ?? H / 2) / H + i * 0.03, 0, 1),
+          w: px / W,
+          aspect: size.h / size.w || 1,
+          rot: 0,
+          flip: false,
+          opacity: 1,
+          layer: "front",
+          fadeOnBlocks: true,
+        };
+        stickerHist.set((list) => [...list, sticker]);
+        setStickerSel(sticker.id);
+        setStickerMode(true);
+        setSelectedId(null);
+        i++;
+      } catch (e) {
+        console.error("adding sticker failed", e);
+      }
+    }
+  }
+
+  // Ctrl+V with an image on the clipboard (not while typing in a field).
+  const addRef = useRef(addStickers);
+  addRef.current = addStickers;
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if ((e.target as HTMLElement).closest?.("input, textarea")) return;
+      const files = [...(e.clipboardData?.items ?? [])]
+        .filter((it) => it.kind === "file" && it.type.startsWith("image/"))
+        .map((it) => it.getAsFile())
+        .filter((f): f is File => !!f);
+      if (files.length) {
+        e.preventDefault();
+        addRef.current(files);
+      }
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
+
+  function exitStickerMode() {
+    setStickerMode(false);
+    setStickerSel(null);
+    setStickerDraft(null);
+  }
+
   // ---------- lock / pin ----------
 
   function toggleLock() {
@@ -328,6 +448,7 @@ export default function App() {
       setSelectedId(null);
       setEditing(null);
       setMenu(null);
+      exitStickerMode();
     }
   }
 
@@ -339,8 +460,8 @@ export default function App() {
 
   // ---------- keyboard ----------
 
-  const keyState = useRef({ locked, editing, selectedId, view });
-  keyState.current = { locked, editing, selectedId, view };
+  const keyState = useRef({ locked, editing, selectedId, view, stickerMode, stickerSel });
+  keyState.current = { locked, editing, selectedId, view, stickerMode, stickerSel };
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -354,6 +475,23 @@ export default function App() {
       }
       if (s.locked) return;
       const ctrl = e.ctrlKey || e.metaKey;
+      if (s.stickerMode) {
+        // While decorating, undo / delete act on stickers.
+        if (ctrl && e.key.toLowerCase() === "z") {
+          e.preventDefault();
+          if (e.shiftKey) stickerHist.redo();
+          else stickerHist.undo();
+        } else if (ctrl && e.key.toLowerCase() === "y") {
+          e.preventDefault();
+          stickerHist.redo();
+        } else if ((e.key === "Delete" || e.key === "Backspace") && s.stickerSel) {
+          deleteSticker(s.stickerSel);
+        } else if (e.key === "Escape") {
+          if (s.stickerSel) setStickerSel(null);
+          else exitStickerMode();
+        }
+        return;
+      }
       if (ctrl && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) history.redo();
@@ -387,7 +525,26 @@ export default function App() {
       : null;
 
   return (
-    <div className={`widget ${focused ? "is-focused" : ""} ${locked ? "is-locked" : ""} ${listDrag?.started ? "is-dragging" : ""}`}>
+    <div
+      className={`widget ${focused ? "is-focused" : ""} ${locked ? "is-locked" : ""} ${listDrag?.started ? "is-dragging" : ""} ${stickerMode ? "is-decorating" : ""}`}
+      onDragOver={(e) => {
+        if (!locked && e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"));
+        if (files.length) addStickers(files, { x: e.clientX, y: e.clientY });
+      }}
+      onPointerDown={(e) => {
+        // Clicking empty space while decorating drops the sticker selection.
+        const t = e.target as HTMLElement;
+        if (stickerMode && !t.closest("[data-sticker-frame], .sticker-bar, .topbar")) setStickerSel(null);
+      }}
+    >
+      <StickerLayer layer="back" stickers={shownStickers} urls={stickerUrls} watch={items} />
       <header className="topbar" data-tauri-drag-region>
         <div className="nav" data-tauri-drag-region>
           {view === "day" && (
@@ -441,8 +598,13 @@ export default function App() {
           >
             <Palette size={16} />
           </button>
-          <button className="icon-btn" title="스티커">
-            <Sticker size={16} />
+          <button
+            className={`icon-btn ${stickerMode ? "is-on" : ""}`}
+            title={locked ? "잠금 중에는 꾸밀 수 없어요" : stickerMode ? "스티커 편집 끝내기" : "스티커 꾸미기"}
+            disabled={locked}
+            onClick={() => (stickerMode ? exitStickerMode() : (setStickerMode(true), setSelectedId(null)))}
+          >
+            <StickerIcon size={16} />
           </button>
           <button
             className={`icon-btn ${pinned ? "is-on" : ""}`}
@@ -464,7 +626,7 @@ export default function App() {
             items={items}
             showMemo={view === "day"}
             grid={grid}
-            locked={locked}
+            locked={locked || stickerMode}
             selectedId={selectedId}
             ghost={listDrag?.ghost ?? editingGhost}
             apiRef={gridApi}
@@ -486,7 +648,7 @@ export default function App() {
           tasks={tasks}
           weekKey={key}
           todayIdx={todayIdx}
-          locked={locked}
+          locked={locked || stickerMode}
           open={panel.open}
           width={panel.width}
           draggingId={listDrag?.started ? listDrag.id : null}
@@ -502,13 +664,35 @@ export default function App() {
       </main>
 
       <footer className="bottombar">
-        <span className="hint">
-          {locked ? "잠금 중 · 체크는 할 수 있어요" : "빈 칸을 끌어 추가 · 목록에서 끌어다 놓기 · 우클릭 메뉴"}
-        </span>
+        {stickerMode ? (
+          <StickerBar
+            selected={selectedSticker}
+            count={stickers.length}
+            onAdd={(files) => addStickers(files)}
+            onChange={(s, commit) => (commit ? commitSticker(s) : setStickerDraft(s))}
+            onDelete={deleteSticker}
+            onDone={exitStickerMode}
+          />
+        ) : (
+          <span className="hint">
+            {locked ? "잠금 중 · 체크는 할 수 있어요" : "빈 칸을 끌어 추가 · 목록에서 끌어다 놓기 · 우클릭 메뉴"}
+          </span>
+        )}
         <button className={`lock-btn ${locked ? "is-on" : ""}`} title={locked ? "잠금 해제" : "잠그기"} onClick={toggleLock}>
           {locked ? <Lock size={16} /> : <LockOpen size={16} />}
         </button>
       </footer>
+
+      <StickerLayer layer="front" stickers={shownStickers} urls={stickerUrls} watch={items} />
+      {stickerMode && (
+        <StickerFrames
+          stickers={shownStickers}
+          selectedId={stickerSel}
+          onSelect={setStickerSel}
+          onDraft={setStickerDraft}
+          onCommit={commitSticker}
+        />
+      )}
 
       {listDrag?.started && !listDrag.ghost && (
         <div className="drag-chip" style={{ left: listDrag.x, top: listDrag.y }}>
@@ -532,11 +716,20 @@ export default function App() {
           spec={theme}
           slots={themeSlots}
           onChange={setTheme}
-          onSaveNew={(name) => setThemeSlots((list) => [...list, { id: crypto.randomUUID(), name, spec: theme, savedAt: Date.now() }])}
-          onOverwrite={(id) => setThemeSlots((list) => list.map((x) => (x.id === id ? { ...x, spec: theme, savedAt: Date.now() } : x)))}
+          onSaveNew={(name) =>
+            setThemeSlots((list) => [...list, { id: crypto.randomUUID(), name, spec: theme, stickers, savedAt: Date.now() }])
+          }
+          onOverwrite={(id) =>
+            setThemeSlots((list) => list.map((x) => (x.id === id ? { ...x, spec: theme, stickers, savedAt: Date.now() } : x)))
+          }
           onLoad={(id) => {
             const slot = themeSlots.find((x) => x.id === id);
-            if (slot) setTheme(slot.spec);
+            if (!slot) return;
+            setTheme(slot.spec);
+            if (slot.stickers) {
+              stickerHist.set(slot.stickers);
+              setStickerSel(null);
+            }
           }}
           onDelete={(id) => setThemeSlots((list) => list.filter((x) => x.id !== id))}
           onClose={() => setThemeOpen(false)}

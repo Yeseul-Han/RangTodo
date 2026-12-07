@@ -66,11 +66,39 @@ export interface ThemeSpec {
   presetId?: string;
 }
 
-/** A saved look (later also the sticker layout). */
+/**
+ * A user image placed on the widget, collage-style.
+ * Position and size are fractions of the widget so the layout stretches with the window.
+ */
+export interface Sticker {
+  id: string;
+  /** File name in the app's stickers folder ("<id>.png") */
+  file: string;
+  /** Center, 0..1 of the widget width / height */
+  x: number;
+  y: number;
+  /** Width, fraction of the widget width */
+  w: number;
+  /** Image height / width */
+  aspect: number;
+  /** Degrees, clockwise */
+  rot: number;
+  flip: boolean;
+  /** 0.1..1 */
+  opacity: number;
+  /** back = behind blocks and text, front = on top of everything */
+  layer: "front" | "back";
+  /** Front stickers only: turn see-through where they cover a block */
+  fadeOnBlocks: boolean;
+}
+
+/** A saved look: style, colors and sticker layout. */
 export interface ThemeSlot {
   id: string;
   name: string;
   spec: ThemeSpec;
+  /** Missing in slots saved before stickers existed: loading such a slot keeps the current stickers */
+  stickers?: Sticker[];
   savedAt: number;
 }
 

@@ -709,3 +709,58 @@ button {
 
 /* Thin scrollbars that follow the palette */
 .theme-panel, .slot-list, .tasks-list { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--c-sub) 35%, transparent) transparent; }
+
+/* ---------- Stickers ----------
+   back layer sits under the widget's content, front layer over it; both ignore the mouse.
+   While decorating, .sticker-frames adds handles over every sticker. */
+
+.widget > header, .widget > main, .widget > footer { position: relative; z-index: 1; }
+
+.sticker-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.sticker-layer-back { z-index: 0; }
+.sticker-layer-front { z-index: 2; }
+.sticker { position: absolute; transition: opacity 0.2s; }
+.sticker img { display: block; width: 100%; height: 100%; object-fit: fill; }
+
+.sticker-frames { position: absolute; inset: 0; z-index: 15; pointer-events: none; }
+.sticker-frame {
+  position: absolute;
+  pointer-events: auto;
+  cursor: move;
+  outline: 1px dashed color-mix(in srgb, var(--c-text) 35%, transparent);
+  outline-offset: 2px;
+  touch-action: none;
+}
+.sticker-frame.is-selected { outline: 1.5px solid var(--c-accent); }
+.sf-corner, .sf-rotate {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: var(--c-surface);
+  border: 1.5px solid var(--c-accent);
+  border-radius: 2px;
+}
+.sf-nw { left: -7px; top: -7px; cursor: nwse-resize; }
+.sf-se { right: -7px; bottom: -7px; cursor: nwse-resize; }
+.sf-ne { right: -7px; top: -7px; cursor: nesw-resize; }
+.sf-sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
+.sf-rotate { left: 50%; top: -26px; margin-left: -6px; width: 12px; height: 12px; border-radius: 50%; cursor: grab; }
+.sf-rotate::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 1.5px;
+  height: 12px;
+  margin-left: -0.75px;
+  background: var(--c-accent);
+}
+
+.widget.is-decorating .grid-wrap, .widget.is-decorating .tasks { opacity: 0.85; }
+
+.sticker-bar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; margin-right: 8px; }
+.bar-sep { width: 1px; height: 16px; background: var(--line); margin: 0 2px; }
+.chip.is-on { color: var(--c-accent); font-weight: 600; }
+.opacity-chip input { width: 70px; accent-color: var(--c-accent); }
+.btn-sm { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 4px 10px; }
+.icon-btn:disabled { opacity: 0.35; cursor: default; }

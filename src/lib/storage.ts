@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Block, GridSettings, Task, ThemeSlot, ThemeSpec } from "../types";
+import type { Block, GridSettings, Sticker, Task, ThemeSlot, ThemeSpec } from "../types";
 import { DEFAULT_THEME, PAPER_THEME } from "../themes";
 import { weekKey } from "./tasks";
 
@@ -23,12 +23,13 @@ export interface PanelState {
  * Bump `version` on breaking changes and add a step to migrate().
  */
 export interface SavedState {
-  version: 4;
+  version: 5;
   tasks: Task[];
   slots: RoutineSlot[];
   grid: GridSettings;
   theme: ThemeSpec;
   themeSlots: ThemeSlot[];
+  stickers: Sticker[];
   locked: boolean;
   pinned: boolean;
   view: ViewMode;
@@ -50,6 +51,7 @@ const routineFrom = (b: Block): Task => ({
  * v3 (2026-12-07): to-do model. Old timetable blocks become weekly routines; blocks added to the
  *                  current week only become one-offs for this week; other overrides are dropped.
  * v4 (2026-12-07): `themeId` → `theme` (style + 4 colors) and saved `themeSlots`.
+ * v5 (2026-12-07): `stickers`; theme slots may carry `stickers` too.
  */
 function migrate(raw: Record<string, unknown>): Partial<SavedState> {
   let data = raw as Record<string, any>;
@@ -75,6 +77,9 @@ function migrate(raw: Record<string, unknown>): Partial<SavedState> {
     const { themeId, ...rest } = data;
     data = { ...rest, version: 4, theme: themeId === "paper-default" ? PAPER_THEME : DEFAULT_THEME, themeSlots: [] };
   }
+  if (data.version === 4) {
+    data = { ...data, version: 5, stickers: [] };
+  }
   return data as Partial<SavedState>;
 }
 
@@ -95,5 +100,41 @@ export async function saveState(state: SavedState) {
     await invoke("save_state", { json: JSON.stringify(state, null, 2) });
   } catch (e) {
     console.error("saveState failed", e);
+  }
+}
+
+// ---------- sticker files (see save_sticker / read_sticker in src-tauri/src/lib.rs) ----------
+
+const MIME: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  bmp: "image/bmp",
+};
+
+export const stickerExt = (mime: string) =>
+  Object.entries(MIME).find(([, m]) => m === mime)?.[0] ?? null;
+
+/** Copies the image into the app's stickers folder and returns its file name. */
+export async function saveStickerFile(bytes: ArrayBuffer, ext: string): Promise<string> {
+  const name = `${crypto.randomUUID()}.${ext}`;
+  await invoke("save_sticker", new Uint8Array(bytes), { headers: { name } });
+  return name;
+}
+
+/** Loads a sticker image as an object URL for <img src>. */
+export async function readStickerUrl(name: string): Promise<string> {
+  const buf = await invoke<ArrayBuffer>("read_sticker", { name });
+  const ext = name.split(".").pop()!.toLowerCase();
+  return URL.createObjectURL(new Blob([buf], { type: MIME[ext] ?? "image/png" }));
+}
+
+export async function pruneStickerFiles(keep: string[]) {
+  try {
+    await invoke("prune_stickers", { keep });
+  } catch (e) {
+    console.error("pruneStickers failed", e);
   }
 }

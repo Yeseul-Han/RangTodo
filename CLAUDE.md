@@ -27,7 +27,7 @@
 - **Tauri 2** (Rust) — 창, OS 기능, 파일 저장. 사용자는 Rust 작업을 좋아하므로 OS 쪽 기능은 Rust로 구현해도 좋다.
 - **React 19 + TypeScript + Vite** — 화면
 - **lucide-react** — 아이콘
-- 예정: `react-moveable` (스티커 이동·확대·회전), 로컬 JSON 저장
+- 스티커 이동·확대·회전은 라이브러리 없이 포인터 이벤트로 직접 구현했다 (`Stickers.tsx`)
 
 ## 명령어
 
@@ -55,7 +55,7 @@ src/
                           오늘 날짜(자정 넘김 처리), 저장, 단축키, 포커스·앞으로 올리기, 체크 반짝임,
                           목록→그리드 끌어놓기, 편집 창·메뉴·패널 열기. 상단 바와 하단 바도 여기
   App.css                 모든 스타일. 테마 레이어 → 기본 → 위젯 틀 → 그리드 → 편집 상호작용 → 할일 패널 → 대화상자 → 메뉴 → 반짝임
-  types.ts                Task, Slot, Block, ThemeSpec, ThemeSlot, Palette, GridSettings 타입
+  types.ts                Task, Slot, Block, ThemeSpec, ThemeSlot, Sticker, Palette, GridSettings 타입
   themes.ts               팔레트 프리셋(PRESETS), 4색 → 전체 팔레트 계산(resolvePalette, 대비 자동 보정), applyTheme()
   sampleData.ts           첫 실행 때만 쓰는 예시 할일
   components/
@@ -66,6 +66,9 @@ src/
     BlockEditor.tsx       할일 편집 대화상자 (제목, 요일·시간(칸에 있을 때만), 색, 매주 반복, 메모)
     BlockMenu.tsx         블록 우클릭 메뉴 (편집, 복제, 매주 반복 켜기/끄기, 색, 시간표에서 빼기, 삭제)
     SlotPanel.tsx         루틴 보관함 패널 (반복 할일 묶음 저장·불러오기)
+    Stickers.tsx          스티커 그리기(StickerLayer: back = 블록 뒤, front = 맨 앞, 블록 위 흐리게),
+                          편집 손잡이(StickerFrames: 끌기 이동, 모서리 크기, 위 손잡이 회전, 휠), 이미지 URL 캐시
+    StickerBar.tsx        스티커 편집 중 하단 바 (이미지 추가, 반전, 투명도, 앞/뒤, 블록 위 흐리게, 삭제, 완료)
     ThemePanel.tsx        꾸미기 패널 (스타일, 팔레트 프리셋, 색 직접 고르기, Colorhunt 링크·HEX 붙여넣기, 내 테마 저장)
   hooks/
     useHistory.ts         실행 취소/다시 실행이 되는 상태
@@ -74,12 +77,13 @@ src/
     layout.ts             겹치는 블록 나란히 배치 계산
     color.ts              색 계산 (HEX↔RGB↔HSL, 섞기, WCAG 대비, darkenUntil, Colorhunt 링크·색 코드 파싱)
     tasks.ts              할일 모델. 이번 주 상태(체크, 놓임, 지난 일)는 저장하지 않고 계산한다. 모든 수정은 여기 순수 함수로
-    storage.ts            저장 형식(SavedState v4), v1~v3 변환, Rust 저장 명령 호출
+    storage.ts            저장 형식(SavedState v5), v1~v4 변환, Rust 저장 명령 호출, 스티커 파일 저장·읽기·정리
 src-tauri/
   tauri.conf.json         창 설정 (테두리 없음, 투명, alwaysOnBottom, 980x600)
   capabilities/default.json  프론트에서 쓰는 창 API 권한 목록
-  src/lib.rs              Tauri 진입점 + load_state / save_state 명령
-                          (%APPDATA%\com.timetable.widget\state.json, 임시 파일에 쓰고 교체, 직전 저장본은 state.backup.json)
+  src/lib.rs              Tauri 진입점 + load_state / save_state, save_sticker / read_sticker / prune_stickers 명령
+                          (%APPDATA%\com.timetable.widget\state.json, 임시 파일에 쓰고 교체, 직전 저장본은 state.backup.json.
+                          스티커 이미지는 같은 폴더의 stickers\<uuid>.<확장자>. 안 쓰는 파일은 7일 지나야 시작할 때 지운다)
 ```
 
 ## 코드 규칙
@@ -99,6 +103,8 @@ src-tauri/
 - 블록 위치는 그리드 높이 대비 **퍼센트**로 계산해서 창 크기가 바뀌어도 맞게 늘어나게 한다.
 - 새 창 API를 쓰면 `src-tauri/capabilities/default.json`에 권한을 추가해야 한다 (안 하면 조용히 실패한다).
 - UI 문구는 한국어. 짧고 담백하게.
+- 스티커 편집 모드(`stickerMode`) 중에는 그리드와 할일 목록을 잠금처럼 막는다 (`locked || stickerMode`). Ctrl+Z/Y와 Delete는 스티커에 적용된다 (스티커는 할일과 따로 `useHistory`).
+- 스티커 레이어는 마우스를 받지 않는다(`pointer-events: none`). 편집은 편집 모드의 `StickerFrames`에서만 한다.
 - 잠금 상태(`locked`)일 때는 블록과 스티커의 모든 편집 상호작용을 막아야 한다. 새 편집 기능을 만들 때 항상 잠금 상태를 확인한다. **예외: 체크(완료 표시)는 잠금 중에도 된다** (잠가두고 쓰는 게 기본 사용법이라서).
 
 ## 알려진 함정
@@ -117,3 +123,9 @@ src-tauri/
 - CSS 변수 안의 `var()`는 그 변수를 선언한 요소에서 계산된다. `:root`에 `--x: var(--bc)`처럼 블록마다 다른 변수를 참조하면 `:root`에는 `--bc`가 없어서 무효가 된다. 블록별 값은 `.block` 규칙에 직접 쓴다 (종이 스타일 블록 배경이 이 문제로 빠져 있었음).
 - 위젯이 Claude 앱 등 다른 창에 가려져 있으면 화면 캡처(CopyFromScreen)에 위젯이 안 찍힌다. `PrintWindow(hwnd, dc, 2)`(PW_RENDERFULLCONTENT)를 쓰면 가려져 있어도 위젯 내용을 캡처할 수 있다.
 - computer-use로 위젯을 처음 클릭하면 창 활성화만 되고 버튼이 안 눌릴 때가 있다. 결과가 안 바뀌었으면 한 번 더 누른다.
+- computer-use의 `type`은 클립보드를 거쳐 입력해서 **사용자 클립보드를 덮어쓴다**. 꼭 필요할 때만 쓰고, 썼으면 사용자에게 알린다.
+- computer-use 클릭 전에 다른 앱(카카오톡 등)이 앞에 오면 막힌다. `snap.ps1 -Focus`(SetForegroundWindow)로 위젯을 먼저 앞으로 가져온다.
+- 위젯의 파일 선택 창(`<input type=file>`)은 `msedgewebview2.exe` 소유라서 computer-use 권한을 따로 받아야 조작할 수 있다.
+- `tauri.conf.json`의 `dragDropEnabled: false`여야 웹뷰가 HTML 파일 끌어놓기(`drop` 이벤트, `dataTransfer.files`)를 받는다. 켜져 있으면 Tauri가 가로챈다.
+- 프론트에서 Rust로 큰 바이트를 보낼 때는 `invoke(cmd, Uint8Array, { headers })` + Rust `tauri::ipc::Request`(`InvokeBody::Raw`)를 쓴다. 돌려받을 때는 `tauri::ipc::Response` → JS에서 ArrayBuffer. JSON 배열로 보내면 느리다.
+- Vite HMR이 "does not provide an export named …" 오류로 멈추면 새로고침해도 옛 모듈 주소가 남는다. 해당 파일을 `touch`해서 다시 변환시킨 뒤 새로고침한다.
