@@ -27,6 +27,7 @@ import { ThemePanel } from "./components/ThemePanel";
 import {
   StickerFrames,
   StickerLayer,
+  type Rect as StickerRect,
   legacySticker,
   placeBox,
   stickerToCurrent,
@@ -261,6 +262,8 @@ export default function App() {
   const [tutorialSeen, setTutorialSeen] = useState(true);
   /** The saved file exists but could not be read: nothing is saved this session */
   const [loadFailed, setLoadFailed] = useState(false);
+  /** The block / to-do under the mouse, so front stickers covering it can get out of the way */
+  const [peekRect, setPeekRect] = useState<StickerRect | null>(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [listDrag, setListDrag] = useState<ListDrag | null>(null);
   const gridApi = useRef<GridApi | null>(null);
@@ -932,6 +935,20 @@ export default function App() {
         const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"));
         if (files.length) addStickers(files, { x: e.clientX, y: e.clientY });
       }}
+      onPointerMove={(e) => {
+        // Stickers never take the mouse, so the target is what lies under them.
+        const el = stickerMode || listDrag ? null : (e.target as HTMLElement).closest?.(".block, .task");
+        if (!el) {
+          if (peekRect) setPeekRect(null);
+          return;
+        }
+        const o = widgetRef.current!.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        const next = { left: r.left - o.left, top: r.top - o.top, width: r.width, height: r.height };
+        if (!peekRect || Object.keys(next).some((k) => Math.abs(next[k as keyof typeof next] - peekRect[k as keyof typeof next]) > 0.5))
+          setPeekRect(next);
+      }}
+      onPointerLeave={() => setPeekRect(null)}
       onPointerDown={(e) => {
         // Clicking empty space while decorating drops the sticker selection.
         const t = e.target as HTMLElement;
@@ -1110,7 +1127,7 @@ export default function App() {
         </button>
       </footer>
 
-      <StickerLayer layer="front" stickers={shownStickers} urls={stickerUrls} geom={geom} />
+      <StickerLayer layer="front" stickers={shownStickers} urls={stickerUrls} geom={geom} peek={peekRect} />
       {stickerMode && geom && (
         <StickerFrames
           stickers={shownStickers}

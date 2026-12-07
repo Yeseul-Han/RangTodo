@@ -166,17 +166,98 @@ function boxStyle(b: Box, s: Sticker): React.CSSProperties {
 
 // ---------- the images ----------
 
+/** A rectangle in widget px */
+export interface Rect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Peeking behind stickers: while the mouse is on a block or a to-do that a front sticker really covers
+ * (its drawn pixels, not the see-through margin of the picture), the sticker turns see-through.
+ * (7.18: tried against cutting a window in the sticker; fading read better and showed the rows around too.)
+ */
+const PEEK_FADE = 0.18;
+
+/** Alpha of each picture, shrunk to at most 96 px, for "is anything drawn here?" */
+const alphaCache = new Map<string, { w: number; h: number; a: Uint8ClampedArray } | "loading" | null>();
+function alphaMask(url: string) {
+  const got = alphaCache.get(url);
+  if (got !== undefined) return got === "loading" ? null : got;
+  alphaCache.set(url, "loading");
+  const img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, 96 / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(1, Math.round(img.naturalWidth * k));
+    const h = Math.max(1, Math.round(img.naturalHeight * k));
+    const cv = document.createElement("canvas");
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return alphaCache.set(url, null);
+    ctx.drawImage(img, 0, 0, w, h);
+    const rgba = ctx.getImageData(0, 0, w, h).data;
+    const a = new Uint8ClampedArray(w * h);
+    for (let i = 0; i < a.length; i++) a[i] = rgba[i * 4 + 3];
+    alphaCache.set(url, { w, h, a });
+  };
+  img.onerror = () => alphaCache.set(url, null);
+  img.src = url;
+  return null;
+}
+
+/** Does the sticker's drawn part cover any of the rect? */
+function covers(b: Box, s: Sticker, r: Rect, url?: string) {
+  const hw = b.w / 2;
+  const hh = (b.w * s.aspect) / 2;
+  const rad = (s.rot * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  // quick reject with the rotated box's bounds
+  const ex = Math.abs(hw * cos) + Math.abs(hh * sin);
+  const ey = Math.abs(hw * sin) + Math.abs(hh * cos);
+  if (b.cx + ex < r.left || b.cx - ex > r.left + r.width || b.cy + ey < r.top || b.cy - ey > r.top + r.height) return false;
+  const m = url ? alphaMask(url) : null;
+  // not measured yet (StickerLayer starts measuring as soon as a sticker shows): leave it be
+  if (!m) return false;
+  // sample the rect on a grid; map each point into the picture
+  const NX = 8;
+  const NY = 4;
+  for (let iy = 0; iy <= NY; iy++) {
+    for (let ix = 0; ix <= NX; ix++) {
+      const dx = r.left + (r.width * ix) / NX - b.cx;
+      const dy = r.top + (r.height * iy) / NY - b.cy;
+      let lx = dx * cos + dy * sin;
+      const ly = -dx * sin + dy * cos;
+      if (s.flip) lx = -lx;
+      const u = (lx + hw) / (hw * 2);
+      const v = (ly + hh) / (hh * 2);
+      if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
+      if (m.a[Math.floor(v * m.h) * m.w + Math.floor(u * m.w)] > 40) return true;
+    }
+  }
+  return false;
+}
+
 interface LayerProps {
   layer: "front" | "back";
   stickers: Sticker[];
   urls: Record<string, string>;
   geom: StickerGeom | null;
+  /** The block / to-do under the mouse (widget px), front stickers over it fade */
+  peek?: Rect | null;
 }
 
 /** One sticker image */
-function StickerImg({ s, b, url }: { s: Sticker; b: Box; url?: string }) {
+function StickerImg({ s, b, url, peek }: { s: Sticker; b: Box; url?: string; peek?: boolean }) {
   return (
-    <div className="sticker" data-sticker={s.id} style={{ ...boxStyle(b, s), opacity: s.opacity }}>
+    <div
+      className={`sticker ${peek ? "is-peek" : ""}`}
+      data-sticker={s.id}
+      style={{ ...boxStyle(b, s), opacity: peek ? Math.min(s.opacity, PEEK_FADE) : s.opacity }}
+    >
       {url && <img src={url} draggable={false} style={{ transform: s.flip ? "scaleX(-1)" : undefined }} alt="" />}
     </div>
   );
@@ -186,27 +267,29 @@ function StickerImg({ s, b, url }: { s: Sticker; b: Box; url?: string }) {
  * Draws one layer of stickers, later ones on top. Never takes clicks: editing happens in StickerFrames.
  * Stickers stuck to a grid time are cut off at the grid's edges while it scrolls, like the blocks.
  */
-export function StickerLayer({ layer, stickers, urls, geom }: LayerProps) {
+export function StickerLayer({ layer, stickers, urls, geom, peek }: LayerProps) {
   if (!geom) return <div className={`sticker-layer sticker-layer-${layer}`} aria-hidden />;
   const mine = stickers.filter((s) => s.layer === layer);
+  // measure front pictures early, so peeking knows their shapes before the mouse arrives
+  if (layer === "front") mine.forEach((s) => urls[s.file] && alphaMask(urls[s.file]));
+  const clip = geom.clip;
   const draw = (s: Sticker) => {
     const b = stickerBox(s, geom);
-    return b && <StickerImg key={s.id} s={s} b={b} url={urls[s.file]} />;
+    if (!b) return null;
+    const url = urls[s.file];
+    let el = <StickerImg key={s.id} s={s} b={b} url={url} peek={layer === "front" && !!peek && covers(b, s, peek, url)} />;
+    if (clip && clipsWithGrid(s, b, geom)) {
+      el = (
+        <div key={s.id} className="sticker-clip" style={{ clipPath: `inset(${Math.max(0, clip.top)}px 0 ${Math.max(0, geom.H - clip.bottom)}px 0)` }}>
+          {el}
+        </div>
+      );
+    }
+    return el;
   };
-  const clip = geom.clip;
   return (
     <div className={`sticker-layer sticker-layer-${layer}`} aria-hidden>
-      {clip
-        ? mine.map((s) =>
-            clipsWithGrid(s, stickerBox(s, geom), geom) ? (
-              <div key={s.id} className="sticker-clip" style={{ clipPath: `inset(${Math.max(0, clip.top)}px 0 ${Math.max(0, geom.H - clip.bottom)}px 0)` }}>
-                {draw(s)}
-              </div>
-            ) : (
-              draw(s)
-            ),
-          )
-        : mine.map(draw)}
+      {mine.map(draw)}
     </div>
   );
 }
