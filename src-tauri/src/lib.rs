@@ -210,16 +210,13 @@ mod screen {
         fn DwmSetWindowAttribute(hwnd: H, attr: u32, value: *const c_void, size: u32) -> i32;
     }
 
-    /// Windows 11 rounds every window's corners and draws a thin frame line. The widget draws its own
-    /// corners (theme 모서리 slider), so turn both off; on Windows 10 the calls just fail.
+    /// Windows 11 rounds every window's corners. The widget draws its own corners (theme 모서리 slider),
+    /// so the window stays square; on Windows 10 the call just fails.
     pub fn square_corners(hwnd: H) {
         const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
-        const DWMWA_BORDER_COLOR: u32 = 34;
         let no_round: u32 = 1; // DWMWCP_DONOTROUND
-        let no_border: u32 = 0xFFFF_FFFE; // DWMWA_COLOR_NONE
         unsafe {
             DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &no_round as *const u32 as *const c_void, 4);
-            DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &no_border as *const u32 as *const c_void, 4);
         }
     }
 
@@ -382,6 +379,9 @@ pub fn run() {
             save_window_on_change(app);
             #[cfg(windows)]
             if let Some(w) = app.get_webview_window("main") {
+                // The OS shadow comes with a 1px frame line (seen as a stray line along the top) and a square
+                // outline that doesn't match rounded CSS corners. The widget needs neither.
+                let _ = w.set_shadow(false);
                 if let Ok(hwnd) = w.hwnd() {
                     screen::square_corners(hwnd.0 as _);
                 }

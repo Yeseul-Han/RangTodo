@@ -165,14 +165,16 @@ export const opacityOf = (spec: ThemeSpec) => spec.idle ?? DEFAULT_IDLE[spec.sty
 /** Sheet color over a background picture, so text stays readable */
 export const DEFAULT_VEIL = 0.3;
 /** Default corner radius (px) per style. Glass defaults to square corners. */
-export const DEFAULT_RADIUS: Record<ThemeStyle, number> = { glass: 0, paper: 14, pop: 12 };
+export const DEFAULT_RADIUS: Record<ThemeStyle, number> = { glass: 0, paper: 16, pop: 16 };
 /** Largest corner radius on the slider */
-export const MAX_RADIUS = 24;
+export const MAX_RADIUS = 40;
 /** Corner radius in px (the slider's value) */
 export const radiusOf = (spec: ThemeSpec) => spec.radius ?? DEFAULT_RADIUS[spec.style];
 /** Text size range (1 = normal) */
 export const FONT_SCALE = { min: 0.85, max: 1.5 };
 export const fontScaleOf = (spec: ThemeSpec) => spec.fontScale ?? 1;
+/** The zoom of the widget's bars and content right now (screen px = CSS px × zoom inside them) */
+export const uiZoom = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--zoom")) || 1;
 
 /** What is measured behind a see-through widget (App samples the screen): average color, and whether it is patchy */
 export interface Under {
@@ -219,8 +221,12 @@ export function applyTheme(spec: ThemeSpec, under?: Under) {
   root.dataset.sharp = r <= 2 ? "1" : "0";
   set("--radius", `${r}px`);
   // Buttons, fields and blocks follow the window's corners, a little tighter (0 = fully square)
-  set("--ctl-radius", `${r === 0 ? 0 : Math.round(Math.min(8, Math.max(2, r * 0.6)))}px`);
+  set("--ctl-radius", `${r === 0 ? 0 : Math.round(Math.min(15, Math.max(2, r * 0.55)))}px`);
+  set("--block-r", `${r === 0 ? 0 : Math.round(Math.min(10, Math.max(2, r * 0.4)))}px`);
+  // Text size: the widget's bars and content are zoomed as a whole (icons, padding and all, so nothing gets
+  // cut off); popups only scale their text (--fs), since they are placed at mouse / screen coordinates.
   set("--fs", String(fontScaleOf(spec)));
+  set("--zoom", String(fontScaleOf(spec)));
   set("--font", spec.font ? `"${spec.font}", ${BASE_FONT}` : BASE_FONT);
   set("--veil", `${Math.round((spec.imageVeil ?? DEFAULT_VEIL) * 100)}%`);
 }

@@ -533,7 +533,6 @@ button {
 
 .block .check { position: absolute; top: 4px; right: 4px; z-index: 2; width: 14px; height: 14px; }
 .block-title { padding-right: 16px; }
-.block.is-done { opacity: 0.55; }
 .block.is-done .block-title { text-decoration: line-through; }
 .block.is-missed { opacity: 0.4; filter: saturate(0.4); }
 /* Short blocks: one line, title only, check centered */
@@ -766,6 +765,9 @@ button {
    While decorating, .sticker-frames adds handles over every sticker. */
 
 .widget > header, .widget > main, .widget > footer { position: relative; z-index: 1; }
+/* Text size (theme): bars and content zoom as a whole; their own font sizes stay as written (--fs: 1) */
+.widget > header, .widget > main, .widget > footer { zoom: var(--zoom, 1); --fs: 1; }
+.panel { top: calc(40px * var(--zoom, 1)); }
 /* A hovered bar comes above the list and stickers, so its tooltips are never covered */
 .widget > header:hover, .widget > footer:hover { z-index: 17; }
 
@@ -962,9 +964,9 @@ button {
   .color-pick, .drag-chip, .group-action, .slot, .tasks-add-btn, .image-pick, .font-item, .stripe) {
   border-radius: var(--ctl-radius, 8px);
 }
-:root :is(.panel, .dialog, .menu, .tour-card, .sticker-help, .toast) { border-radius: min(12px, var(--radius)); }
+:root :is(.panel, .dialog, .menu, .tour-card, .sticker-help, .toast) { border-radius: min(22px, var(--radius)); }
 :root[data-sharp="1"] .lock-btn { border-radius: 0; }
-.block { border-radius: min(var(--block-radius), var(--ctl-radius, 8px)); }
+.block { border-radius: var(--block-r, 6px); }
 
 /* Tooltips inside the theme panel: wrap and open to the right */
 .theme-panel [data-tip]:hover::after { left: 0; right: auto; white-space: normal; width: max-content; max-width: 180px; }
@@ -1121,3 +1123,5 @@ button {
 .chip:disabled { opacity: 0.45; cursor: default; }
 .chip:disabled:hover { color: var(--c-sub); }
 .sticker-bar > .btn-primary { margin-left: 4px; }
+/* A sticker stuck to a grid time, cut off at the grid's edges while the grid scrolls */
+.sticker-clip { position: absolute; inset: 0; pointer-events: none; }

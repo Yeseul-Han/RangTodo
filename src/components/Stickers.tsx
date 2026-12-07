@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Sticker } from "../types";
 import { readStickerUrl } from "../lib/storage";
 import { clamp } from "../lib/time";
@@ -57,6 +57,12 @@ export interface StickerGeom {
   height: number;
   grid: Span | null;
   list: Span | null;
+  /** The day columns' box (widget px; moves when the grid scrolls), for stickers stuck to a time and day */
+  cols: { left: number; top: number; width: number; height: number } | null;
+  /** First and last hour on the grid */
+  hours: [number, number];
+  /** Visible part of the grid while it scrolls (widget px); null when it doesn't scroll */
+  clip: { top: number; bottom: number } | null;
 }
 
 const MIN_PX = 16;
@@ -71,19 +77,44 @@ interface Box {
 export function stickerBox(s: Sticker, g: StickerGeom): Box | null {
   const a = g[s.area ?? "grid"];
   if (!a) return null;
+  if (s.unit === "cell") {
+    const c = g.cols;
+    if (!c) return null;
+    const [h0, h1] = g.hours;
+    return { cx: c.left + s.x * c.width, cy: c.top + ((s.y - h0) / (h1 - h0)) * c.height, w: s.w };
+  }
   if (s.unit === "px") return { cx: a.left + s.x, cy: g.top + s.y, w: s.w };
   return { cx: a.left + s.x * a.width, cy: g.top + s.y * g.height, w: s.w * a.width };
 }
 
 /**
- * A sticker in fractions (before 7.13) → px from its area's left edge and the content's top,
- * so it keeps its size and spot when the window is resized. Null while its area is hidden.
+ * Store a box (widget px) on an area. On the grid: x = share of the day columns' width, y = the hour
+ * at its center, so it stays by the same day and time when the window is resized or the grid scrolls.
+ * On the list: px from the list's left edge and the content's top. Width is px either way.
  */
-export function stickerToPx(s: Sticker, g: StickerGeom): Sticker | null {
-  if (s.unit === "px") return s;
-  const a = g[s.area ?? "grid"];
-  if (!s.area || !a) return null;
-  return { ...s, unit: "px", x: s.x * a.width, y: s.y * g.height, w: s.w * a.width };
+function anchor(g: StickerGeom, area: "grid" | "list", box: Box): Pick<Sticker, "area" | "x" | "y" | "w" | "unit"> | null {
+  const a = g[area];
+  if (!a) return null;
+  const w = clamp(box.w, MIN_PX, g.W * 1.5);
+  if (area === "grid" && g.cols) {
+    const c = g.cols;
+    const [h0, h1] = g.hours;
+    return { area, unit: "cell", x: (box.cx - c.left) / c.width, y: h0 + ((box.cy - c.top) / c.height) * (h1 - h0), w };
+  }
+  return { area, unit: "px", x: box.cx - a.left, y: box.cy - g.top, w };
+}
+
+/**
+ * An older sticker (fractions before 7.13, px before 7.14) → today's anchoring on its own area.
+ * Null while its area is hidden or it is already current.
+ */
+export function stickerToCurrent(s: Sticker, g: StickerGeom): Sticker | null {
+  const current = s.area === "grid" ? "cell" : "px";
+  if (!s.area || s.unit === current) return null;
+  if (s.area === "grid" && !g.cols) return null;
+  const b = stickerBox(s, g);
+  const at = b && anchor(g, s.area, b);
+  return at ? { ...s, ...at } : null;
 }
 
 /** The area under a point: whichever of grid / list it is closer to. */
@@ -94,19 +125,16 @@ function areaAt(g: StickerGeom, x: number): "grid" | "list" {
   return x >= border ? "list" : "grid";
 }
 
-/** Store a box (widget px) as px from the area under its center (its left edge) and the content's top. */
+/** Store a box (widget px) on the area under its center. */
 export function placeBox(g: StickerGeom, box: Box): Pick<Sticker, "area" | "x" | "y" | "w" | "unit"> {
-  const area = areaAt(g, box.cx);
-  const a = g[area]!;
   const cx = clamp(box.cx, 0, g.W);
   const cy = clamp(box.cy, 0, g.H);
-  return {
-    area,
-    unit: "px",
-    x: cx - a.left,
-    y: cy - g.top,
-    w: clamp(box.w, MIN_PX, g.W * 1.5),
-  };
+  return anchor(g, areaAt(g, cx), { ...box, cx, cy })!;
+}
+
+/** Stuck to a time on a scrolling grid and scrolled out of sight */
+function scrolledAway(s: Sticker, b: Box, g: StickerGeom) {
+  return s.unit === "cell" && !!g.clip && (b.cy < g.clip.top || b.cy > g.clip.bottom);
 }
 
 /** A v6 sticker (fractions of the whole widget) in today's area terms. */
@@ -125,25 +153,6 @@ function boxStyle(b: Box, s: Sticker): React.CSSProperties {
   };
 }
 
-/**
- * Share of the sticker covered by blocks. Only the middle of the image counts:
- * images usually have see-through margins, and the box of a rotated sticker is larger than it looks.
- */
-function coverage(r: DOMRect, blocks: DOMRect[]) {
-  const ix = r.width * 0.2;
-  const iy = r.height * 0.2;
-  const L = r.left + ix, R = r.right - ix, T = r.top + iy, B = r.bottom - iy;
-  const area = (R - L) * (B - T);
-  if (area <= 0) return 0;
-  let covered = 0;
-  for (const b of blocks) {
-    const w = Math.min(R, b.right) - Math.max(L, b.left);
-    const h = Math.min(B, b.bottom) - Math.max(T, b.top);
-    if (w > 0 && h > 0) covered += w * h;
-  }
-  return covered / area;
-}
-
 // ---------- the images ----------
 
 interface LayerProps {
@@ -151,61 +160,42 @@ interface LayerProps {
   stickers: Sticker[];
   urls: Record<string, string>;
   geom: StickerGeom | null;
-  /** Anything that moves blocks around; overlap is re-checked when it changes */
-  watch: unknown;
 }
 
-/** Draws one layer of stickers. Never takes clicks: editing happens in StickerFrames. */
-export function StickerLayer({ layer, stickers, urls, geom, watch }: LayerProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [faded, setFaded] = useState<string>("");
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    const onResize = () => setTick((n) => n + 1);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-
-  // Front stickers with fadeOnBlocks go see-through while they cover any block.
-  useLayoutEffect(() => {
-    if (layer !== "front" || !ref.current) return;
-    const blocks = [...document.querySelectorAll(".block:not(.is-draft)")].map((el) => el.getBoundingClientRect());
-    const ids: string[] = [];
-    ref.current.querySelectorAll<HTMLElement>("[data-sticker]").forEach((el) => {
-      if (el.dataset.fade !== "1") return;
-      const r = el.getBoundingClientRect();
-      if (coverage(r, blocks) > 0.15) ids.push(el.dataset.sticker!);
-    });
-    const next = ids.join(",");
-    if (next !== faded) setFaded(next);
-  });
-  void watch;
-  void tick;
-
-  const fadedSet = new Set(faded.split(","));
+/** One sticker image */
+function StickerImg({ s, b, url }: { s: Sticker; b: Box; url?: string }) {
   return (
-    <div ref={ref} className={`sticker-layer sticker-layer-${layer}`} aria-hidden>
-      {geom &&
-        stickers
-          .filter((s) => s.layer === layer)
-          .map((s) => {
-            const b = stickerBox(s, geom);
-            if (!b) return null;
-            return (
-              <div
-                key={s.id}
-                className="sticker"
-                data-sticker={s.id}
-                data-fade={s.fadeOnBlocks ? "1" : "0"}
-                style={{ ...boxStyle(b, s), opacity: s.opacity * (fadedSet.has(s.id) ? 0.35 : 1) }}
-              >
-                {urls[s.file] && (
-                  <img src={urls[s.file]} draggable={false} style={{ transform: s.flip ? "scaleX(-1)" : undefined }} alt="" />
-                )}
+    <div className="sticker" data-sticker={s.id} style={{ ...boxStyle(b, s), opacity: s.opacity }}>
+      {url && <img src={url} draggable={false} style={{ transform: s.flip ? "scaleX(-1)" : undefined }} alt="" />}
+    </div>
+  );
+}
+
+/**
+ * Draws one layer of stickers, later ones on top. Never takes clicks: editing happens in StickerFrames.
+ * Stickers stuck to a grid time are cut off at the grid's edges while it scrolls, like the blocks.
+ */
+export function StickerLayer({ layer, stickers, urls, geom }: LayerProps) {
+  if (!geom) return <div className={`sticker-layer sticker-layer-${layer}`} aria-hidden />;
+  const mine = stickers.filter((s) => s.layer === layer);
+  const draw = (s: Sticker) => {
+    const b = stickerBox(s, geom);
+    return b && <StickerImg key={s.id} s={s} b={b} url={urls[s.file]} />;
+  };
+  const clip = geom.clip;
+  return (
+    <div className={`sticker-layer sticker-layer-${layer}`} aria-hidden>
+      {clip
+        ? mine.map((s) =>
+            s.unit === "cell" ? (
+              <div key={s.id} className="sticker-clip" style={{ clipPath: `inset(${clip.top}px 0 ${geom.H - clip.bottom}px 0)` }}>
+                {draw(s)}
               </div>
-            );
-          })}
+            ) : (
+              draw(s)
+            ),
+          )
+        : mine.map(draw)}
     </div>
   );
 }
@@ -221,6 +211,8 @@ interface FramesProps {
   onDraft: (s: Sticker) => void;
   /** Final value when the gesture ends */
   onCommit: (s: Sticker) => void;
+  /** Right-click: order menu */
+  onMenu: (id: string, x: number, y: number) => void;
 }
 
 type Gesture = "move" | "scale" | "rotate";
@@ -230,7 +222,7 @@ type Gesture = "move" | "scale" | "rotate";
  * Drag = move, corner = resize, top knob = rotate (Shift snaps to 15°),
  * wheel = resize, Shift+wheel = rotate.
  */
-export function StickerFrames({ stickers, geom, selectedId, onSelect, onDraft, onCommit }: FramesProps) {
+export function StickerFrames({ stickers, geom, selectedId, onSelect, onDraft, onCommit, onMenu }: FramesProps) {
   const ref = useRef<HTMLDivElement>(null);
   const live = useRef<Sticker | null>(null);
   const wheelTimer = useRef<number | undefined>(undefined);
@@ -304,7 +296,7 @@ export function StickerFrames({ stickers, geom, selectedId, onSelect, onDraft, o
     <div ref={ref} className="sticker-frames">
       {stickers.map((s) => {
         const b = stickerBox(s, geom);
-        if (!b) return null;
+        if (!b || scrolledAway(s, b, geom)) return null;
         return (
         <div
           key={s.id}
@@ -313,6 +305,12 @@ export function StickerFrames({ stickers, geom, selectedId, onSelect, onDraft, o
           data-sticker-frame
           onPointerDown={(e) => start(e, s, "move")}
           onWheel={(e) => wheel(e, s)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onSelect(s.id);
+            onMenu(s.id, e.clientX, e.clientY);
+          }}
         >
           {s.id === selectedId && (
             <>

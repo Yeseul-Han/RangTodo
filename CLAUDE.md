@@ -68,9 +68,10 @@ src/
     BlockEditor.tsx       할일 편집 대화상자 (제목, 요일·시간(칸에 있을 때만), 색, 매주 반복, 메모)
     BlockMenu.tsx         블록 우클릭 메뉴 (편집, 복제, 매주 반복 켜기/끄기, 색, 시간표에서 빼기, 삭제)
     SlotPanel.tsx         루틴 보관함 패널 (반복 할일 묶음 저장·불러오기)
-    Stickers.tsx          스티커 영역 좌표(StickerGeom, stickerBox/placeBox/legacySticker), 스티커 그리기(StickerLayer: back = 블록 뒤, front = 맨 앞, 블록 위 흐리게),
+    Stickers.tsx          스티커 좌표(StickerGeom, stickerBox/placeBox/stickerToCurrent/legacySticker), 스티커 그리기(StickerLayer: back = 블록 뒤, front = 맨 앞, 스크롤 중 칸 스티커 잘라냄),
                           편집 손잡이(StickerFrames: 끌기 이동, 모서리 크기, 위 손잡이 회전, 휠), 이미지 URL 캐시
-    StickerBar.tsx        스티커 편집 중 하단 바 (이미지 추가, ? 도움말, 전부 지우기(지금 보기만), 반전, 투명도, 앞/뒤, 블록 위 흐리게, 삭제, 완료)
+    StickerBar.tsx        스티커 편집 중 하단 바 (스티커 추가, ? 도움말, 반전, 투명도, 블록 뒤로/앞으로, 삭제, 전부 지우기(지금 보기만), 완료)
+    StickerMenu.tsx       스티커 우클릭 메뉴 (맨 앞/앞/뒤/맨 뒤 = 배열 순서, reorderSticker), 삭제
     SettingsPanel.tsx     설정 패널 (시간 범위, 스냅, 윈도우 시작 시 실행, 사용법 보기)
     ConfirmDialog.tsx     "정말 …하시겠어요?" 확인 창. App이 confirmReq 하나를 들고, 패널들은 ask(req)로 요청
     Toast.tsx             토스트 알림(useToast + Toast, 하단 가운데에 잠깐), 이름 바꾸기 칸(RenameableName: 더블클릭·우클릭)
@@ -105,7 +106,7 @@ src-tauri/
   - 팔레트 변수: `--c-text`, `--c-sub`, `--c-accent`, `--c-surface`, `--b0`~`--b3`(블록 색). `themes.ts`의 `applyTheme()`가 설정한다.
   - 테마는 `ThemeSpec`(스타일 + 색 4개)으로 저장하고, 글자·강조·바탕색은 `resolvePalette()`가 매번 계산한다 (글자 대비 7 이상, 보조 글자 4 이상, 강조 3 이상, 블록 색은 바탕 대비 1.5 이상). 내장 프리셋만 `text`/`accent`를 직접 지정할 수 있고, 사용자가 색을 바꾸면 지정값은 빠진다.
   - 위젯 뒤 화면 맞춤: 투명도 < 0.9·사진 없음·글자색 자동이면 App이 2초마다 `sample_behind`로 화면을 재서(`readUnder`, 블록·패널 등 불투명한 부분 칸은 뺌) `Under{tone, busy}`를 `applyTheme(spec, under)`에 넘긴다. `resolvePalette`의 `backdrop`이 그 색이 된다. 휘도 차 0.04 미만은 무시(깜빡임 방지).
-  - 글자 크기: CSS의 모든 `font-size`는 `calc(Npx * var(--fs, 1))`로 쓴다 (`ThemeSpec.fontScale`). **새 font-size도 이렇게 쓴다.**
+  - 글자 크기(`ThemeSpec.fontScale`): `.widget > header/main/footer`에 `zoom: var(--zoom)`, 그 안은 `--fs: 1`. 팝업(.panel·.menu 등, 화면 좌표로 놓임)은 확대하지 않고 `font-size: calc(Npx * var(--fs, 1))`로 글자만 키운다. **새 font-size도 이렇게 쓴다.** App의 레이아웃 계산(`winW`)은 화면 너비 / zoom, 창 크기를 정할 땐 × zoom. 확대된 영역 안에서 마우스 px로 크기를 계산하면 `uiZoom()`으로 나눈다.
   - 모서리: `ThemeSpec.radius` px(0~24, 0 = 네모). `--radius`(창), `--ctl-radius`(버튼·입력칸·블록, 조금 작게). 새 둥근 요소는 App.css의 `--ctl-radius` 목록에 넣는다.
   - 사용자 지정 값: `--idle`(배경 불투명도, 테마 패널에서 조절, 모든 스타일. 유리 기본 0%, CSS엔 최소 1%), `ThemeSpec.textColor`(사용자 글자색, 대비 보정 없이 그대로), `--radius`, `--font`, `--c-on-accent`도 `applyTheme()`가 설정한다. 0.75 미만이면 위젯에 `is-sheer`(글자 테두리).
   - 구조 변수: `--panel-bg`, `--line`, `--block-bg` 등. `App.css`에서 `:root[data-style="glass|paper"]`별로 팔레트 변수를 조합해 정의한다.
@@ -122,7 +123,8 @@ src-tauri/
   - 주가 바뀔 때 데이터를 고치는 작업(rollover)은 없다. 전부 `weekKey`와 오늘 요일로 계산한다 (`isDone`, `isPlaced`, `gridItems`, `groupTasks`).
 - 주는 월요일 날짜 문자열 `weekKey()` ("2026-12-07")로 구분한다.
 - 블록 위치는 그리드 높이 대비 **퍼센트**로 계산해서 창 크기가 바뀌어도 맞게 늘어나게 한다. 한 시간이 `MIN_HOUR_PX`(28px)보다 작아지면 `.week-scroll`이 스크롤된다.
-- 스티커 좌표: `unit: "px"`면 `area`(grid/list) 영역 왼쪽에서 x, 콘텐츠 영역(상·하단 바 사이) 위에서 y, 너비 w 모두 px (창 크기를 바꿔도 고정). `unit`이 없는 예전 스티커는 영역 너비 대비 x·w, 콘텐츠 높이 대비 y이고 그 보기가 화면에 나오면 `upgradeStickers`가 px로 바꾼다. App이 ResizeObserver로 `geom`을 재서 넘긴다. `view`(week/day)별로 따로 보인다.
+- 시간표 스티커는 `unit: "cell"`: x = `.day-cols` 너비 비율, y = 시각(소수), w = px. `geom.cols`(요일 열 상자, 스크롤 따라 움직임)·`hours`·`clip`(스크롤 중 보이는 범위)을 App이 잰다(스크롤 이벤트에도). 목록 스티커는 아래 px.
+- 스티커 좌표(목록): `unit: "px"`면 `area`(grid/list) 영역 왼쪽에서 x, 콘텐츠 영역(상·하단 바 사이) 위에서 y, 너비 w 모두 px (창 크기를 바꿔도 고정). `unit`이 없는 예전 스티커는 영역 너비 대비 x·w, 콘텐츠 높이 대비 y이고 그 보기가 화면에 나오면 `upgradeStickers`가 px로 바꾼다. App이 ResizeObserver로 `geom`을 재서 넘긴다. `view`(week/day)별로 따로 보인다.
 - 창 너비: 시간표 최소 너비(`GRID_MIN`)를 지키도록 목록 너비를 줄이고, 그래도 자리가 없으면 목록을 띠로 접어 보인다(`listSqueezed`, 저장값은 안 바꿈). 창 최소 크기는 `tauri.conf.json`의 260x320 하나뿐 (시간표 접기 때문에 작게).
 - 새 창 API를 쓰면 `src-tauri/capabilities/default.json`에 권한을 추가해야 한다 (안 하면 조용히 실패한다).
 - UI 문구는 한국어. 짧고 담백하게.
@@ -168,3 +170,5 @@ src-tauri/
 - 윈도우 11은 테두리 없는 창도 모서리를 둥글게 깎고 얇은 테두리 선을 그린다. `lib.rs` `screen::square_corners`가 `DWMWA_WINDOW_CORNER_PREFERENCE = DONOTROUND`, `DWMWA_BORDER_COLOR = NONE`으로 끈다 (모서리는 CSS가 그림).
 - 화면 샘플(`sample_behind`)에는 위젯 자신(투명한 바탕, 글자, 블록)도 찍힌다. 그래서 프론트(`readUnder`)가 블록·패널·스티커 등 불투명한 부분 칸을 빼고 평균을 낸다. 위젯이 다른 창에 가려져 있으면 그 창 색을 재지만 어차피 안 보이므로 괜찮다.
 - 패널 안 입력칸에서 Esc를 자기가 처리하려면 React `onKeyDown`에서 `e.stopPropagation()` (네이티브 전파도 멈춰서 window의 패널 닫기 Esc가 안 불린다).
+- 창 그림자(`shadow: true`)를 켜면 테두리 없는 창에 1px OS 테두리가 생기고, 모서리를 네모로 바꾸면 맨 위에 선이 보인다. `tauri.conf.json` `shadow: false` + `set_shadow(false)`.
+- CSS `zoom` 안에서도 `getBoundingClientRect`·`clientX`는 화면 px라 비율 계산(TimeGrid)은 그대로 맞다. 하지만 px 값을 그대로 style에 넣으면(`left`, 너비) zoom배가 되니 나눈다. 마우스 좌표로 놓는 팝업은 zoom 밖(.widget 바로 아래)에 둔다.

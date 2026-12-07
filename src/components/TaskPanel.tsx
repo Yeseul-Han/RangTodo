@@ -1,3 +1,4 @@
+import { uiZoom } from "../themes";
 import { useRef, useState } from "react";
 import { Check, ChevronRight, ListTodo, Plus, Repeat, X } from "lucide-react";
 import type { Task } from "../types";
@@ -75,7 +76,8 @@ export function TaskPanel(props: Props) {
   function onResizeMove(e: React.PointerEvent) {
     const r = resizeRef.current;
     if (!r || r.pointerId !== e.pointerId) return;
-    props.onResize(Math.round(Math.min(Math.max(r.right - e.clientX, PANEL_MIN), props.maxWidth)));
+    // Screen px → the list's own (zoomed) px
+    props.onResize(Math.round(Math.min(Math.max((r.right - e.clientX) / uiZoom(), PANEL_MIN), props.maxWidth)));
   }
 
   function row(t: Task, done: boolean, time?: boolean) {

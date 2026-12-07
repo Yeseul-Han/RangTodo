@@ -9,6 +9,8 @@ interface Props {
   onAutostart: (on: boolean) => void;
   /** Asks for confirmation itself */
   onTutorial: () => void;
+  /** Window back to the suggested size for the current view */
+  onResetSize: () => void;
   /** Number of to-dos, for the "delete all" button */
   taskCount: number;
   /** Asks for confirmation itself */
@@ -123,6 +125,14 @@ export function SettingsPanel(props: Props) {
         >
           {autostart ? "윈도우 켤 때 같이 실행 · 켜짐" : "윈도우 켤 때 같이 실행 · 꺼짐"}
         </button>
+      </div>
+
+      <div className="theme-section">
+        <div className="section-label">창 크기</div>
+        <button className="btn" onClick={props.onResetSize}>
+          창 크기 기본으로
+        </button>
+        <div className="panel-sub">주간·하루 보기는 각자 마지막 창 크기를 기억해요.</div>
       </div>
 
       <div className="theme-section">

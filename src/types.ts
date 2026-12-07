@@ -112,11 +112,13 @@ export interface Sticker {
    */
   area?: "grid" | "list";
   /**
-   * "px" (7.13~): x = px from the area's left edge, y = px from the content area's top, w = px, so a sticker
+   * "cell" (7.14~, grid stickers): x = share of the day columns' width, y = the hour at the center (9.5 = 09:30),
+   * w = px; the sticker stays by that day and time when the window is resized or the grid scrolls.
+   * "px" (7.13~, list stickers): x = px from the area's left edge, y = px from the content area's top, w = px, so a sticker
    * keeps its size and spot when the window is resized. Missing = fractions as described above (converted
    * to px the first time its view is shown).
    */
-  unit?: "px";
+  unit?: "px" | "cell";
   /** The view this layout belongs to; week and day views keep separate stickers. Missing = week */
   view?: "week" | "day";
   /** Center */
@@ -133,8 +135,8 @@ export interface Sticker {
   opacity: number;
   /** back = behind blocks and text, front = on top of everything */
   layer: "front" | "back";
-  /** Front stickers only: turn see-through where they cover a block */
-  fadeOnBlocks: boolean;
+  /** No longer used (7.14: the sticker's own opacity does the job). Kept so older saves still load. */
+  fadeOnBlocks?: boolean;
 }
 
 /** A saved look: style, colors and sticker layout. */

@@ -22,6 +22,7 @@ const HELP: [string, string][] = [
   ["크기", "휠 · 모서리"],
   ["회전", "Shift+휠 · 위 손잡이"],
   ["추가", "끌어다 놓기 · Ctrl+V"],
+  ["겹친 순서", "우클릭"],
   ["지우기", "Delete"],
   ["되돌리기", "Ctrl+Z"],
 ];
@@ -90,21 +91,12 @@ export function StickerBar({ selected, count, onAdd, onChange, onDelete, onClear
           </label>
           <button
             className="chip"
-            title={selected.layer === "front" ? "블록 뒤로 보내기" : "블록 앞으로 가져오기"}
+            data-tip={selected.layer === "front" ? "시간표 블록 뒤에 깔기" : "시간표 블록 위에 올리기"}
             onClick={() => onChange({ ...selected, layer: selected.layer === "front" ? "back" : "front" }, true)}
           >
             {selected.layer === "front" ? <SendToBack size={13} /> : <BringToFront size={13} />}
-            {selected.layer === "front" ? "뒤로" : "앞으로"}
+            {selected.layer === "front" ? "블록 뒤로" : "블록 앞으로"}
           </button>
-          {selected.layer === "front" && (
-            <button
-              className={`chip ${selected.fadeOnBlocks ? "is-on" : ""}`}
-              data-tip="블록을 가리면 흐리게"
-              onClick={() => onChange({ ...selected, fadeOnBlocks: !selected.fadeOnBlocks }, true)}
-            >
-              블록 위 흐리게
-            </button>
-          )}
           <button className="chip chip-danger" data-tip="삭제" onClick={() => onDelete(selected.id)}>
             <Trash2 size={13} />
           </button>

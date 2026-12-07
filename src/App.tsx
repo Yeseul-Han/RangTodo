@@ -16,7 +16,7 @@ import {
   Sticker as StickerIcon,
   X,
 } from "lucide-react";
-import { DEFAULT_THEME, applyTheme, opacityOf, type Under } from "./themes";
+import { DEFAULT_THEME, applyTheme, fontScaleOf, opacityOf, type Under } from "./themes";
 import { luminance, rgbToHex } from "./lib/color";
 import { SAMPLE_TASKS } from "./sampleData";
 import { TimeGrid, type Column, type GridApi } from "./components/TimeGrid";
@@ -30,12 +30,13 @@ import {
   StickerLayer,
   legacySticker,
   placeBox,
-  stickerToPx,
+  stickerToCurrent,
   seedStickerUrl,
   useStickerUrls,
   type StickerGeom,
 } from "./components/Stickers";
 import { StickerBar } from "./components/StickerBar";
+import { StickerMenu, reorderSticker } from "./components/StickerMenu";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { ConfirmDialog, type ConfirmRequest } from "./components/ConfirmDialog";
 import { Tutorial } from "./components/Tutorial";
@@ -63,6 +64,11 @@ const appWindow = getCurrentWindow();
 
 const DEFAULT_GRID: GridSettings = { startHour: 9, endHour: 26, snap: 0.5 };
 const DEFAULT_PANEL: PanelState = { open: true, width: 230 };
+/**
+ * Window size (logical px, at text size 100%) that suits each view: the week wide (~1.6:1) for seven
+ * columns plus the list; the day narrow and a bit taller, one column plus the list.
+ */
+const DEFAULT_SIZE: Record<ViewMode, [number, number]> = { week: [980, 600], day: [560, 640] };
 const SAVE_DELAY_MS = 400;
 const DAY_MS = 86_400_000;
 const DRAG_THRESHOLD = 4;
@@ -93,10 +99,10 @@ function upgradeStickers(list: Sticker[], g: StickerGeom, view: ViewMode): Stick
       const week = legacySticker(s, g);
       out.push(week, { ...week, id: crypto.randomUUID(), view: "day" });
       changed = true;
-    } else if (s.unit !== "px" && (s.view ?? "week") === view) {
-      const px = stickerToPx(s, g);
-      out.push(px ?? s);
-      if (px) changed = true;
+    } else if ((s.view ?? "week") === view) {
+      const cur = stickerToCurrent(s, g);
+      out.push(cur ?? s);
+      if (cur) changed = true;
     } else out.push(s);
   }
   return changed ? out : list;
@@ -198,13 +204,18 @@ export default function App() {
   const [stickerDraft, setStickerDraft] = useState<Sticker | null>(null);
   const [stickerMode, setStickerMode] = useState(false);
   const [stickerSel, setStickerSel] = useState<string | null>(null);
+  /** Right-click menu on a sticker (stacking order among stickers) */
+  const [stickerMenu, setStickerMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [pinned, setPinned] = useState(false);
   /** The lock button was removed (7.7); everything stays editable. Kept as a constant for the checks. */
   const locked = false;
   /** The view the user picked (saved) */
   const [viewPref, setView] = useState<ViewMode>("week");
-  const [winW, setWinW] = useState(window.innerWidth);
+  const [screenW, setWinW] = useState(window.innerWidth);
   const [winH, setWinH] = useState(window.innerHeight);
+  /** Text size zooms the widget's content, so layout math works in its zoomed px */
+  const zoom = fontScaleOf(theme);
+  const winW = screenW / zoom;
   useEffect(() => {
     const onResize = () => {
       setWinW(window.innerWidth);
@@ -280,6 +291,75 @@ export default function App() {
     listMax,
   );
 
+  /**
+   * Resize the window keeping its right edge (where the view and fold buttons are) under the mouse.
+   * Sizes in logical px. Our own resizes are not remembered as the user's choice (see below).
+   */
+  const ownResizeUntil = useRef(0);
+  async function resizeWindow(w: number, h: number) {
+    ownResizeUntil.current = Date.now() + 1500;
+    const oldW = window.innerWidth;
+    const maxW = window.screen.availWidth - 16;
+    const maxH = window.screen.availHeight - 16;
+    w = Math.round(Math.min(w, maxW));
+    h = Math.round(Math.min(h, maxH));
+    try {
+      const pos = await appWindow.outerPosition();
+      const sf = await appWindow.scaleFactor();
+      const x = Math.max(0, Math.round(pos.x + (oldW - w) * sf));
+      // Shrinking: size first; growing: move first, so the window never pokes out past the right edge
+      if (w < oldW) {
+        await appWindow.setSize(new LogicalSize(w, h));
+        await appWindow.setPosition(new PhysicalPosition(x, pos.y));
+      } else {
+        await appWindow.setPosition(new PhysicalPosition(x, pos.y));
+        await appWindow.setSize(new LogicalSize(w, h));
+      }
+    } catch (e) {
+      console.error("resizing the window failed", e);
+    }
+  }
+
+  /** The window size for a view: the user's last size in that view, or one that suits it */
+  const sizeFor = (v: ViewMode): [number, number] => {
+    const saved = panel.sizes?.[v];
+    if (saved) return saved;
+    const [w, h] = DEFAULT_SIZE[v];
+    return [w * zoom, h * zoom];
+  };
+
+  /** Switch week / day; the window takes that view's size */
+  function switchView(next: ViewMode) {
+    setDayIdx(todayIdx);
+    setView(next);
+    if (listOnly) return;
+    const [w, h] = sizeFor(next);
+    resizeWindow(w, h);
+  }
+
+  // Remember the size the user gives the window, per view (not while folded, not our own resizes).
+  useEffect(() => {
+    if (!loaded || listOnly) return;
+    const t = setTimeout(() => {
+      if (Date.now() < ownResizeUntil.current) return;
+      const size: [number, number] = [window.innerWidth, window.innerHeight];
+      setPanel((p) => {
+        const cur = p.sizes?.[viewPref];
+        if (cur && cur[0] === size[0] && cur[1] === size[1]) return p;
+        return { ...p, sizes: { ...p.sizes, [viewPref]: size } };
+      });
+    }, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screenW, winH, loaded]);
+
+  /** Settings → 창 크기 기본으로: this view's suggested size (and the timetable unfolded) */
+  function resetWindowSize() {
+    setPanel((p) => ({ ...p, listOnly: false, sizes: { ...p.sizes, [viewPref]: undefined } }));
+    const [w, h] = DEFAULT_SIZE[viewPref];
+    resizeWindow(w * zoom, h * zoom);
+  }
+
   /** Fold the timetable away (the window shrinks to the list) or bring it back. */
   /**
    * Fold the timetable away or bring it back. The window's right edge stays put, so the list
@@ -288,8 +368,9 @@ export default function App() {
   async function setListOnly(on: boolean) {
     const h = window.innerHeight;
     const oldW = window.innerWidth;
-    const newW = on ? Math.max(320, listWidth + CONTENT_PAD) : Math.max(panel.wideWidth ?? 980, FULL_MIN_W);
+    const newW = on ? Math.max(320, (listWidth + CONTENT_PAD) * zoom) : Math.max(panel.wideWidth ?? 980, FULL_MIN_W * zoom);
     setPanel((p) => (on ? { ...p, listOnly: true, wideWidth: oldW } : { ...p, listOnly: false }));
+    ownResizeUntil.current = Date.now() + 1500;
     try {
       const pos = await appWindow.outerPosition();
       const sf = await appWindow.scaleFactor();
@@ -359,7 +440,7 @@ export default function App() {
   useEffect(() => {
     if (!loaded) return;
     const t = setTimeout(
-      () => saveState({ version: 8, tasks, slots, grid, theme, themeSlots, stickers, tutorialSeen, locked, pinned, view: viewPref, panel }),
+      () => saveState({ version: 9, tasks, slots, grid, theme, themeSlots, stickers, tutorialSeen, locked, pinned, view: viewPref, panel }),
       SAVE_DELAY_MS,
     );
     return () => clearTimeout(t);
@@ -582,7 +663,10 @@ export default function App() {
       const main = root.querySelector(".content")?.getBoundingClientRect();
       const gridEl = root.querySelector(".grid-wrap")?.getBoundingClientRect();
       const listEl = root.querySelector(".tasks")?.getBoundingClientRect();
+      const colsEl = root.querySelector(".day-cols")?.getBoundingClientRect();
+      const scroller = root.querySelector<HTMLElement>(".week-scroll");
       if (!main) return;
+      const sr = scroller?.getBoundingClientRect();
       const span = (r: DOMRect | undefined) => (r && r.width > 0 ? { left: r.left - w.left, width: r.width } : null);
       const next: StickerGeom = {
         W: w.width,
@@ -591,14 +675,26 @@ export default function App() {
         height: main.height,
         grid: span(gridEl),
         list: span(listEl),
+        cols: colsEl && colsEl.width > 0
+          ? { left: colsEl.left - w.left, top: colsEl.top - w.top, width: colsEl.width, height: colsEl.height }
+          : null,
+        hours: [grid.startHour, grid.endHour],
+        clip: scroller && sr && scroller.scrollHeight > scroller.clientHeight + 1
+          ? { top: sr.top - w.top, bottom: sr.bottom - w.top }
+          : null,
       };
       setGeom((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(root);
-    root.querySelectorAll(".content, .grid-wrap, .tasks").forEach((el) => ro.observe(el));
-    return () => ro.disconnect();
+    root.querySelectorAll(".content, .grid-wrap, .tasks, .day-cols").forEach((el) => ro.observe(el));
+    // Stickers stuck to a grid time scroll with the grid
+    root.addEventListener("scroll", measure, true);
+    return () => {
+      ro.disconnect();
+      root.removeEventListener("scroll", measure, true);
+    };
   });
 
   // Old stickers (fractions) are converted to px once the layout of their view is known.
@@ -672,7 +768,6 @@ export default function App() {
           flip: false,
           opacity: 1,
           layer: "front",
-          fadeOnBlocks: true,
         };
         stickerHist.set((list) => [...list, sticker]);
         setStickerSel(sticker.id);
@@ -823,7 +918,7 @@ export default function App() {
       }}
     >
       {bgUrl && <div className="widget-bg" style={{ backgroundImage: `url("${bgUrl}")` }} />}
-      <StickerLayer layer="back" stickers={shownStickers} urls={stickerUrls} geom={geom} watch={items} />
+      <StickerLayer layer="back" stickers={shownStickers} urls={stickerUrls} geom={geom} />
       <header className="topbar" data-tauri-drag-region>
         <div className="nav" data-tauri-drag-region>
           {view === "day" && (
@@ -854,10 +949,7 @@ export default function App() {
             className="icon-btn"
             data-tip={autoDay ? "좁아서 하루만" : view === "week" ? "하루 보기" : "주간 보기"}
             disabled={autoDay}
-            onClick={() => {
-              setDayIdx(todayIdx);
-              setView(view === "week" ? "day" : "week");
-            }}
+            onClick={() => switchView(view === "week" ? "day" : "week")}
           >
             {view === "week" ? <CalendarDays size={16} /> : <CalendarRange size={16} />}
           </button>
@@ -994,7 +1086,7 @@ export default function App() {
         </button>
       </footer>
 
-      <StickerLayer layer="front" stickers={shownStickers} urls={stickerUrls} geom={geom} watch={items} />
+      <StickerLayer layer="front" stickers={shownStickers} urls={stickerUrls} geom={geom} />
       {stickerMode && geom && (
         <StickerFrames
           stickers={shownStickers}
@@ -1003,6 +1095,22 @@ export default function App() {
           onSelect={setStickerSel}
           onDraft={setStickerDraft}
           onCommit={commitSticker}
+          onMenu={(id, x, y) => setStickerMenu({ id, x, y })}
+        />
+      )}
+      {stickerMenu && stickerMode && (
+        <StickerMenu
+          x={stickerMenu.x}
+          y={stickerMenu.y}
+          onOrder={(op) => {
+            stickerHist.set((list) => reorderSticker(list, stickerMenu.id, op));
+            setStickerMenu(null);
+          }}
+          onDelete={() => {
+            deleteSticker(stickerMenu.id);
+            setStickerMenu(null);
+          }}
+          onClose={() => setStickerMenu(null)}
         />
       )}
 
@@ -1022,6 +1130,10 @@ export default function App() {
           }}
           onAutostart={toggleAutostart}
           taskCount={tasks.length}
+          onResetSize={() => {
+            resetWindowSize();
+            setOpenPanel(null);
+          }}
           onClearTasks={() =>
             setConfirmReq({
               title: "할일을 정말 전부 지우시겠어요?",
@@ -1080,10 +1192,10 @@ export default function App() {
             const slot = themeSlots.find((x) => x.id === id);
             if (!slot) return;
             setTheme(slot.spec);
-            if (slot.stickers) {
-              stickerHist.set(geom ? upgradeStickers(slot.stickers, geom, view) : slot.stickers);
-              setStickerSel(null);
-            }
+            // A theme saved without stickers comes without them (Ctrl+Z in sticker mode brings them back)
+            const list = slot.stickers ?? [];
+            stickerHist.set(geom ? upgradeStickers(list, geom, view) : list);
+            setStickerSel(null);
           }}
           onDelete={(id) => setThemeSlots((list) => list.filter((x) => x.id !== id))}
           onRename={(id, name) => setThemeSlots((list) => list.map((x) => (x.id === id ? { ...x, name } : x)))}

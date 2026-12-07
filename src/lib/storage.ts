@@ -23,6 +23,8 @@ export interface PanelState {
   listOnly?: boolean;
   /** Window width (logical px) before folding, restored when unfolding */
   wideWidth?: number;
+  /** Window size (logical px) the user last gave each view; switching views restores it. Unset = suggested size */
+  sizes?: { week?: [number, number]; day?: [number, number] };
 }
 
 /**
@@ -30,7 +32,7 @@ export interface PanelState {
  * Bump `version` on breaking changes and add a step to migrate().
  */
 export interface SavedState {
-  version: 8;
+  version: 9;
   tasks: Task[];
   slots: RoutineSlot[];
   grid: GridSettings;
@@ -67,6 +69,7 @@ const routineFrom = (b: Block): Task => ({
  * v8 (2026-12-07): stickers may be `unit: "px"` (fixed size and spot when the window is resized). Older ones
  *                  stay in fractions and App converts each view's stickers once that view is on screen.
  *                  ThemeSpec.radius is now px from a slider (0 = square); ThemeSpec.fontScale.
+ * v9 (2026-12-07): grid stickers `unit: "cell"` (stuck to a day and hour); `panel.sizes` per view.
  */
 function migrate(raw: Record<string, unknown>): Partial<SavedState> {
   let data = raw as Record<string, any>;
@@ -105,6 +108,10 @@ function migrate(raw: Record<string, unknown>): Partial<SavedState> {
   if (data.version === 7) {
     // Nothing to rewrite: px stickers are marked with `unit`, and old radius values were already px.
     data = { ...data, version: 8 };
+  }
+  if (data.version === 8) {
+    // Nothing to rewrite: grid stickers become `unit: "cell"` when their view is shown (App upgradeStickers).
+    data = { ...data, version: 9 };
   }
   return data as Partial<SavedState>;
 }

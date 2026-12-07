@@ -21,7 +21,7 @@
         "decorations": false,
         "transparent": true,
         "resizable": true,
-        "shadow": true,
+        "shadow": false,
         "alwaysOnBottom": true,
         "dragDropEnabled": false
       }
