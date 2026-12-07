@@ -7,6 +7,11 @@ import type { GridItem } from "../lib/tasks";
 
 /** Pointer travel (px) before a press counts as a drag rather than a click. */
 const DRAG_THRESHOLD = 3;
+/** An hour is never shorter than this (px): below it the grid scrolls instead of squashing blocks */
+const MIN_HOUR_PX = 28;
+/** Blocks shorter than these (px) drop the time line / shrink to one small line */
+const SHORT_PX = 34;
+const TINY_PX = 20;
 
 export interface Column {
   day: DayIndex;
@@ -68,6 +73,8 @@ export function TimeGrid(props: Props) {
   const [draft, setDraft] = useState<Block | null>(null);
   const [overList, setOverList] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  /** Current height of one hour on screen, to decide how much a block can show */
+  const [hourPx, setHourPx] = useState(40);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60_000);
@@ -76,6 +83,14 @@ export function TimeGrid(props: Props) {
 
   const span = grid.endHour - grid.startHour;
   const pct = (h: number) => `${((h - grid.startHour) / span) * 100}%`;
+
+  useEffect(() => {
+    const el = colsRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setHourPx(el.clientHeight / span));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [span]);
 
   // ---------- geometry ----------
 
@@ -255,7 +270,8 @@ export function TimeGrid(props: Props) {
         ))}
       </div>
 
-      <div className="week-body">
+      <div className="week-scroll">
+      <div className="week-body" style={{ minHeight: span * MIN_HOUR_PX }}>
         <div className="time-col">
           {hours.map((h) => (
             <div key={h} className="time-label" style={{ top: pct(h) }}>
@@ -296,6 +312,8 @@ export function TimeGrid(props: Props) {
                     (b.isGhost || b.id === draft?.id) && "is-draft",
                     b.done && "is-done",
                     b.missed && "is-missed",
+                    (bottom - top) * hourPx < SHORT_PX && "is-short",
+                    (bottom - top) * hourPx < TINY_PX && "is-tiny",
                   ]
                     .filter(Boolean)
                     .join(" ");
@@ -368,6 +386,7 @@ export function TimeGrid(props: Props) {
             />
           )}
         </div>
+      </div>
       </div>
     </div>
   );

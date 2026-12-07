@@ -71,6 +71,28 @@ export function groupTasks(tasks: Task[], key: string, todayIdx: number): Record
   return g;
 }
 
+/**
+ * The day view's to-do list: that day's planned tasks in time order (done ones stay in place,
+ * struck through), unscheduled ones below, and missed ones on top when looking at today.
+ */
+export function dayTodo(tasks: Task[], key: string, todayIdx: number, day: number) {
+  const plan: Task[] = [];
+  const someday: Task[] = [];
+  const somedayDone: Task[] = [];
+  const missed: Task[] = [];
+  for (const t of tasks) {
+    const done = isDone(t, key);
+    if (isPlaced(t, key)) {
+      if (t.slot!.day === day) plan.push(t);
+      else if (day === todayIdx && !done && !t.repeat && t.slot!.day < todayIdx) missed.push(t);
+    } else if (t.slot) {
+      if (day === todayIdx && !done) missed.push(t);
+    } else (done ? somedayDone : someday).push(t);
+  }
+  plan.sort((a, b) => a.slot!.start - b.slot!.start);
+  return { missed, plan, someday, somedayDone };
+}
+
 // ---------- mutations ----------
 
 const map = (tasks: Task[], id: string, fn: (t: Task) => Task) => tasks.map((t) => (t.id === id ? fn(t) : t));

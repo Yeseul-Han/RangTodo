@@ -1,7 +1,6 @@
 /* ---------- Theme layer ----------
    The window itself is transparent (no Windows acrylic: it turns solid gray when unfocused).
-   The widget is see-through while idle on the desktop and nearly opaque while focused,
-   via --panel-bg / --panel-bg-focus per style.
+   The widget's background opacity is --idle (the bottom bar slider), via --panel-bg per style.
    Palette colors arrive as --c-* and --b0..--b3 (see themes.ts).
    Each style below maps them onto structural variables the components use. */
 
@@ -14,7 +13,6 @@
 :root[data-style="glass"] {
   /* --idle (idle opacity), --radius and --font come from the theme (themes.ts applyTheme) */
   --panel-bg: color-mix(in srgb, var(--c-surface) var(--idle, 38%), transparent);
-  --panel-bg-focus: color-mix(in srgb, var(--c-surface) 94%, transparent);
   --panel-border: color-mix(in srgb, var(--c-surface) 65%, transparent);
   --line: color-mix(in srgb, var(--c-surface) 55%, transparent);
   --today-bg: color-mix(in srgb, var(--c-surface) 22%, transparent);
@@ -26,7 +24,6 @@
 
 :root[data-style="paper"] {
   --panel-bg: color-mix(in srgb, var(--c-surface) var(--idle, 80%), transparent);
-  --panel-bg-focus: var(--c-surface);
   --panel-border: color-mix(in srgb, var(--c-sub) 25%, transparent);
   --line: color-mix(in srgb, var(--c-sub) 16%, transparent);
   --today-bg: color-mix(in srgb, var(--c-accent) 6%, transparent);
@@ -70,9 +67,19 @@ button {
   overflow: hidden;
   transition: background-color 0.25s ease;
 }
-/* Opaque while in use, and always while pinned on top of other windows (must stay readable there) */
-.widget.is-focused { background: var(--panel-bg-focus); }
-.widget.is-pinned { background: var(--c-surface); }
+/* The background opacity is the user's choice (bottom bar slider, --idle) in every state.
+   When it is low, text gets a soft halo in the background color so it reads on any wallpaper. */
+.widget.is-sheer {
+  --c-sub: color-mix(in srgb, var(--c-text) 72%, var(--c-surface));
+  /* Stacked shadows read as a solid outline in the background color, then a soft glow */
+  text-shadow:
+    0 0 1px var(--c-surface),
+    0 0 1px var(--c-surface),
+    0 0 2px var(--c-surface),
+    0 0 3px var(--c-surface),
+    0 0 7px color-mix(in srgb, var(--c-surface) 75%, transparent);
+}
+.widget.is-sheer .field, .widget.is-sheer .panel, .widget.is-sheer .dialog, .widget.is-sheer .menu { text-shadow: none; }
 
 .topbar {
   display: flex;
@@ -171,9 +178,17 @@ button {
 .day-date { font-size: 13px; font-weight: 600; }
 .day-head.is-today { color: var(--c-accent); }
 
-.week-body {
+/* Scrolls only when the window is too short for MIN_HOUR_PX per hour (TimeGrid.tsx) */
+.week-scroll {
   flex: 1;
   min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.week-body {
+  height: 100%;
   display: flex;
   padding-bottom: 2px;
 }
@@ -500,6 +515,13 @@ button {
 .block.is-done { opacity: 0.55; }
 .block.is-done .block-title { text-decoration: line-through; }
 .block.is-missed { opacity: 0.4; filter: saturate(0.4); }
+/* Short blocks: one line, title only, check centered */
+.block.is-short { display: flex; align-items: center; padding-top: 0; padding-bottom: 0; }
+.block.is-short .block-title { flex: 1; min-width: 0; }
+.block.is-short .block-time, .block.is-short .block-memo { display: none; }
+.block.is-short .check { top: calc(50% - 7px); }
+.block.is-tiny .block-title { font-size: 10px; line-height: 1; }
+.block.is-tiny .check { width: 11px; height: 11px; top: calc(50% - 5.5px); }
 
 /* ---------- Task panel ---------- */
 
@@ -853,3 +875,28 @@ button {
 .tour-step { font-size: 11px; color: var(--c-accent); font-weight: 600; }
 .tour-title { font-size: 15px; font-weight: 600; }
 .tour-body { font-size: 12.5px; line-height: 1.55; color: var(--c-text); margin-bottom: 4px; }
+
+/* ---------- Opacity slider (bottom bar, next to the lock) ---------- */
+
+.opacity-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 10px;
+  color: var(--c-sub);
+}
+.opacity-bar input { width: 84px; accent-color: var(--c-accent); }
+
+/* ---------- Timetable folded: list only ---------- */
+
+.tasks.is-fill { flex: 1; padding-left: 0; border-left: none; }
+.widget.is-list-only .title-sub { display: none; }
+
+/* Day view list: time on the left, like a to-do list */
+.task-time {
+  flex: none;
+  width: 36px;
+  font-size: 11px;
+  color: var(--c-sub);
+  font-variant-numeric: tabular-nums;
+}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Save, Trash2 } from "lucide-react";
 import type { ThemeSlot, ThemeSpec, ThemeStyle } from "../types";
-import { DEFAULT_IDLE, DEFAULT_RADIUS, PRESETS, presetSpec, resolvePalette } from "../themes";
+import { DEFAULT_RADIUS, PRESETS, presetSpec, resolvePalette } from "../themes";
 import { FONT_CHOICES, fontInstalled } from "../lib/fonts";
 import { parsePaletteInput } from "../lib/color";
 import type { AskConfirm } from "./ConfirmDialog";
@@ -211,17 +211,6 @@ export function ThemePanel(props: Props) {
           <span className="spacer" />
         </div>
         <label className="slider-row">
-          <span>바탕화면에서 투명도</span>
-          <input
-            type="range"
-            min={10}
-            max={100}
-            value={Math.round((spec.idle ?? DEFAULT_IDLE[spec.style]) * 100)}
-            onChange={(e) => onChange({ ...spec, idle: Number(e.target.value) / 100 })}
-          />
-          <span className="slider-val">{Math.round((spec.idle ?? DEFAULT_IDLE[spec.style]) * 100)}%</span>
-        </label>
-        <label className="slider-row">
           <span>모서리 둥글기</span>
           <input
             type="range"
@@ -232,7 +221,7 @@ export function ThemePanel(props: Props) {
           />
           <span className="slider-val">{spec.radius ?? DEFAULT_RADIUS[spec.style]}</span>
         </label>
-        <div className="panel-sub">클릭해서 쓰는 중이거나 고정했을 때는 항상 불투명해요.</div>
+        <div className="panel-sub">투명도는 오른쪽 아래 자물쇠 옆 막대로 바꿔요.</div>
       </div>
 
       <div className="theme-section">

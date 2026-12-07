@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Check, ChevronRight, ListTodo, Repeat, X } from "lucide-react";
 import type { Task } from "../types";
 import { DAY_NAMES, formatTime } from "../lib/time";
-import { GROUP_LABELS, groupTasks, isDone, slotLabel, type GroupId } from "../lib/tasks";
+import { GROUP_LABELS, dayTodo, groupTasks, isDone, slotLabel, type GroupId } from "../lib/tasks";
 
 export const PANEL_MIN = 190;
 
@@ -12,9 +12,13 @@ interface Props {
   todayIdx: number;
   locked: boolean;
   open: boolean;
+  /** Timetable folded away: the list takes the whole width */
+  fill?: boolean;
+  /** Day view: show that day's to-do list instead of the week's groups */
+  day: number | null;
   width: number;
-  /** Largest share of the window the list may take */
-  maxRatio: number;
+  /** Widest the list may be dragged (px) */
+  maxWidth: number;
   /** Id of a task currently being dragged out of the list */
   draggingId: string | null;
   onToggleOpen: () => void;
@@ -31,13 +35,18 @@ interface Props {
 const ORDER: GroupId[] = ["missed", "today", "week", "someday", "done"];
 
 export function TaskPanel(props: Props) {
-  const { tasks, weekKey: key, todayIdx, locked, open, width } = props;
+  const { tasks, weekKey: key, todayIdx, locked, open, width, day } = props;
   const [text, setText] = useState("");
   const resizeRef = useRef<{ pointerId: number; right: number } | null>(null);
 
   const groups = groupTasks(tasks, key, todayIdx);
-  const todayTotal = groups.today.length + groups.done.filter((t) => t.slot?.day === todayIdx).length;
-  const todayDone = todayTotal - groups.today.length;
+  const todo = day === null ? null : dayTodo(tasks, key, todayIdx, day);
+  // Progress of today (week view) or of the day shown (day view)
+  const todayTotal = todo
+    ? todo.plan.length
+    : groups.today.length + groups.done.filter((t) => t.slot?.day === todayIdx).length;
+  const todayDone = todo ? todo.plan.filter((t) => isDone(t, key)).length : todayTotal - groups.today.length;
+  const dayLabel = day === null ? "오늘" : day === todayIdx ? "오늘" : `${DAY_NAMES[day]}요일`;
   const pending = tasks.filter((t) => !isDone(t, key)).length;
 
   if (!open) {
@@ -64,29 +73,82 @@ export function TaskPanel(props: Props) {
   function onResizeMove(e: React.PointerEvent) {
     const r = resizeRef.current;
     if (!r || r.pointerId !== e.pointerId) return;
-    props.onResize(Math.round(Math.min(Math.max(r.right - e.clientX, PANEL_MIN), window.innerWidth * props.maxRatio)));
+    props.onResize(Math.round(Math.min(Math.max(r.right - e.clientX, PANEL_MIN), props.maxWidth)));
+  }
+
+  function row(t: Task, done: boolean, time?: boolean) {
+    return (
+      <div
+        key={t.id}
+        className={`task ${done ? "is-done" : ""} ${props.draggingId === t.id ? "is-dragging" : ""}`}
+        style={{ ["--bc" as string]: `var(--b${t.color})` }}
+        onPointerDown={(e) => {
+          if ((e.target as HTMLElement).closest("button")) return;
+          props.onRowPointerDown(t.id, e);
+        }}
+        onDoubleClick={() => !locked && props.onEdit(t.id)}
+        title={locked ? undefined : "시간표로 끌어다 놓기 · 더블클릭으로 편집"}
+      >
+        <button
+          className={`check ${done ? "is-on" : ""}`}
+          aria-label={done ? "완료 취소" : "완료"}
+          onClick={(e) => props.onToggleDone(t.id, e.clientX, e.clientY)}
+        >
+          <Check size={10} strokeWidth={3.5} />
+        </button>
+        {time && <span className="task-time">{t.slot ? formatTime(t.slot.start) : ""}</span>}
+        <span className="task-title">{t.title}</span>
+        {t.repeat && <Repeat size={11} className="task-repeat" aria-label="매주 반복" />}
+        {!time && t.slot && <span className="task-slot">{slotLabel(t, key, DAY_NAMES, formatTime)}</span>}
+        {!locked && (
+          <button className="task-del" aria-label="삭제" onClick={() => props.onDelete(t.id)}>
+            <X size={12} />
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  function section(id: string, label: string | null, list: Task[], opts: { time?: boolean; doneList?: boolean } = {}) {
+    if (list.length === 0) return null;
+    return (
+      <section key={id} className={`group group-${id}`}>
+        {label && (
+          <div className="group-head">
+            <span>{label}</span>
+            <span className="group-count">{list.length}</span>
+          </div>
+        )}
+        {list.map((t) => row(t, opts.doneList || isDone(t, key), opts.time))}
+      </section>
+    );
   }
 
   return (
-    <aside className="tasks" data-task-drop style={{ width }}>
-      <div
-        className="tasks-resize"
-        onPointerDown={onResizeDown}
-        onPointerMove={onResizeMove}
-        onPointerUp={() => (resizeRef.current = null)}
-        title="끌어서 너비 조절"
-      />
+    <aside className={`tasks ${props.fill ? "is-fill" : ""} ${todo ? "is-day" : ""}`} data-task-drop style={props.fill ? undefined : { width }}>
+      {!props.fill && (
+        <div
+          className="tasks-resize"
+          onPointerDown={onResizeDown}
+          onPointerMove={onResizeMove}
+          onPointerUp={() => (resizeRef.current = null)}
+          title="끌어서 너비 조절"
+        />
+      )}
       <div className="tasks-head">
-        <span className="tasks-title">할일</span>
+        <span className="tasks-title">{todo ? `${dayLabel} 할일` : "할일"}</span>
         {todayTotal > 0 && (
           <span className={`tasks-progress ${todayDone === todayTotal ? "is-complete" : ""}`}>
-            오늘 {todayDone}/{todayTotal}
+            {todo ? "" : "오늘 "}
+            {todayDone}/{todayTotal}
           </span>
         )}
         <span className="spacer" />
-        <button className="icon-btn icon-btn-sm" onClick={props.onToggleOpen} title="할일 목록 접기">
-          <ChevronRight size={16} />
-        </button>
+        {!props.fill && (
+          <button className="icon-btn icon-btn-sm" onClick={props.onToggleOpen} title="할일 목록 접기">
+            <ChevronRight size={16} />
+          </button>
+        )}
       </div>
 
       {!locked && (
@@ -104,7 +166,18 @@ export function TaskPanel(props: Props) {
 
       <div className="tasks-list">
         {tasks.length === 0 && <div className="tasks-empty">할일을 적고 시간표로 끌어다 놓아 보세요.</div>}
-        {ORDER.filter((g) => groups[g].length > 0).map((g) => (
+        {todo && (
+          <>
+            {section("missed", GROUP_LABELS.missed, todo.missed)}
+            {todo.plan.length === 0 && tasks.length > 0 && (
+              <div className="tasks-empty">{dayLabel}은 시간표에 잡힌 일이 없어요.</div>
+            )}
+            {section("plan", null, todo.plan, { time: true })}
+            {section("someday", GROUP_LABELS.someday, todo.someday)}
+            {section("done", GROUP_LABELS.done, todo.somedayDone, { doneList: true })}
+          </>
+        )}
+        {!todo && ORDER.filter((g) => groups[g].length > 0).map((g) => (
           <section key={g} className={`group group-${g}`}>
             <div className="group-head">
               <span>{GROUP_LABELS[g]}</span>
@@ -115,38 +188,7 @@ export function TaskPanel(props: Props) {
                 </button>
               )}
             </div>
-            {groups[g].map((t) => {
-              const done = g === "done";
-              return (
-                <div
-                  key={t.id}
-                  className={`task ${done ? "is-done" : ""} ${props.draggingId === t.id ? "is-dragging" : ""}`}
-                  style={{ ["--bc" as string]: `var(--b${t.color})` }}
-                  onPointerDown={(e) => {
-                    if ((e.target as HTMLElement).closest("button")) return;
-                    props.onRowPointerDown(t.id, e);
-                  }}
-                  onDoubleClick={() => !locked && props.onEdit(t.id)}
-                  title={locked ? undefined : "시간표로 끌어다 놓기 · 더블클릭으로 편집"}
-                >
-                  <button
-                    className={`check ${done ? "is-on" : ""}`}
-                    aria-label={done ? "완료 취소" : "완료"}
-                    onClick={(e) => props.onToggleDone(t.id, e.clientX, e.clientY)}
-                  >
-                    <Check size={10} strokeWidth={3.5} />
-                  </button>
-                  <span className="task-title">{t.title}</span>
-                  {t.repeat && <Repeat size={11} className="task-repeat" aria-label="매주 반복" />}
-                  {t.slot && <span className="task-slot">{slotLabel(t, key, DAY_NAMES, formatTime)}</span>}
-                  {!locked && (
-                    <button className="task-del" aria-label="삭제" onClick={() => props.onDelete(t.id)}>
-                      <X size={12} />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
+            {groups[g].map((t) => row(t, g === "done"))}
           </section>
         ))}
       </div>

@@ -19,6 +19,10 @@ export interface PanelState {
   width: number;
   /** List width in the day view (px); the day view gives the list more room. Unset = 45% of the window */
   dayWidth?: number;
+  /** Timetable folded away: only the list shows (and the window shrinks to it) */
+  listOnly?: boolean;
+  /** Window width (logical px) before folding, restored when unfolding */
+  wideWidth?: number;
 }
 
 /**
@@ -26,7 +30,7 @@ export interface PanelState {
  * Bump `version` on breaking changes and add a step to migrate().
  */
 export interface SavedState {
-  version: 6;
+  version: 7;
   tasks: Task[];
   slots: RoutineSlot[];
   grid: GridSettings;
@@ -58,6 +62,8 @@ const routineFrom = (b: Block): Task => ({
  * v4 (2026-12-07): `themeId` → `theme` (style + 4 colors) and saved `themeSlots`.
  * v5 (2026-12-07): `stickers`; theme slots may carry `stickers` too.
  * v6 (2026-12-07): `tutorialSeen`; ThemeSpec may carry bg / idle / radius / font; panel.dayWidth.
+ * v7 (2026-12-07): stickers get `area` (grid / list) + `view` (week / day). Old stickers keep widget
+ *                  fractions and no `area`; App converts them once the layout is measured.
  */
 function migrate(raw: Record<string, unknown>): Partial<SavedState> {
   let data = raw as Record<string, any>;
@@ -88,6 +94,10 @@ function migrate(raw: Record<string, unknown>): Partial<SavedState> {
   }
   if (data.version === 5) {
     data = { ...data, version: 6, tutorialSeen: false };
+  }
+  if (data.version === 6) {
+    // Stickers stay in widget fractions without `area`; see legacySticker() in Stickers.tsx.
+    data = { ...data, version: 7 };
   }
   return data as Partial<SavedState>;
 }

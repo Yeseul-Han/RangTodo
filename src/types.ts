@@ -84,10 +84,19 @@ export interface Sticker {
   id: string;
   /** File name in the app's stickers folder ("<id>.png") */
   file: string;
-  /** Center, 0..1 of the widget width / height */
+  /**
+   * Which part of the widget the sticker is stuck to. x and w are fractions of that area's width,
+   * y is a fraction of the content area's height (the part between the top and bottom bars).
+   * So a sticker stays on "its" spot of the grid or the list when the window or the list is resized.
+   * Missing = an old (v6) sticker in widget fractions, converted once the layout is measured.
+   */
+  area?: "grid" | "list";
+  /** The view this layout belongs to; week and day views keep separate stickers. Missing = week */
+  view?: "week" | "day";
+  /** Center */
   x: number;
   y: number;
-  /** Width, fraction of the widget width */
+  /** Width */
   w: number;
   /** Image height / width */
   aspect: number;

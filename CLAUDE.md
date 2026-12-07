@@ -61,12 +61,13 @@ src/
   components/
     TimeGrid.tsx          시간 그리드 (columns 7개 = 주간, 1개 = 하루) + 포인터 상호작용
                           (드래그 생성·이동·위아래 리사이즈, 더블클릭, 우클릭, 체크 버튼, 목록으로 끌어내기)
-    TaskPanel.tsx         오른쪽 할일 목록 (지난 일/오늘/이번 주/언젠가/완료 묶음, 추가, 체크, 지우기, 접기, 너비 조절)
+    TaskPanel.tsx         오른쪽 할일 목록 (주간: 지난 일/오늘/이번 주/언젠가/완료 묶음, 하루 보기: 그날 TODO(dayTodo).
+                          추가, 체크, 지우기, 접기, 너비 조절, fill = 시간표 접기 때 전체 너비)
     Sparkles.tsx          체크 반짝임 효과 (useSparkles + SparkleLayer). 오늘 다 끝내면 큰 효과
     BlockEditor.tsx       할일 편집 대화상자 (제목, 요일·시간(칸에 있을 때만), 색, 매주 반복, 메모)
     BlockMenu.tsx         블록 우클릭 메뉴 (편집, 복제, 매주 반복 켜기/끄기, 색, 시간표에서 빼기, 삭제)
     SlotPanel.tsx         루틴 보관함 패널 (반복 할일 묶음 저장·불러오기)
-    Stickers.tsx          스티커 그리기(StickerLayer: back = 블록 뒤, front = 맨 앞, 블록 위 흐리게),
+    Stickers.tsx          스티커 영역 좌표(StickerGeom, stickerBox/placeBox/legacySticker), 스티커 그리기(StickerLayer: back = 블록 뒤, front = 맨 앞, 블록 위 흐리게),
                           편집 손잡이(StickerFrames: 끌기 이동, 모서리 크기, 위 손잡이 회전, 휠), 이미지 URL 캐시
     StickerBar.tsx        스티커 편집 중 하단 바 (이미지 추가, 반전, 투명도, 앞/뒤, 블록 위 흐리게, 삭제, 완료)
     SettingsPanel.tsx     설정 패널 (시간 범위, 스냅, 윈도우 시작 시 실행, 스티커 전부 지우기, 사용법 보기)
@@ -83,7 +84,7 @@ src/
     fonts.ts              글꼴 선택지와 설치 여부 확인(fontInstalled: 캔버스 너비 비교)
     color.ts              색 계산 (HEX↔RGB↔HSL, 섞기, WCAG 대비, darkenUntil, Colorhunt 링크·색 코드 파싱)
     tasks.ts              할일 모델. 이번 주 상태(체크, 놓임, 지난 일)는 저장하지 않고 계산한다. 모든 수정은 여기 순수 함수로
-    storage.ts            저장 형식(SavedState v6), v1~v5 변환, Rust 저장 명령 호출, 스티커 파일 저장·읽기·정리
+    storage.ts            저장 형식(SavedState v7), v1~v6 변환, Rust 저장 명령 호출, 스티커 파일 저장·읽기·정리
 src-tauri/
   tauri.conf.json         창 설정 (테두리 없음, 투명, alwaysOnBottom, 980x600)
   capabilities/default.json  프론트에서 쓰는 창 API 권한 목록
@@ -98,7 +99,7 @@ src-tauri/
 - **색은 컴포넌트에 하드코딩하지 않는다.** 모든 색은 CSS 변수로만 쓴다.
   - 팔레트 변수: `--c-text`, `--c-sub`, `--c-accent`, `--c-surface`, `--b0`~`--b3`(블록 색). `themes.ts`의 `applyTheme()`가 설정한다.
   - 테마는 `ThemeSpec`(스타일 + 색 4개)으로 저장하고, 글자·강조·바탕색은 `resolvePalette()`가 매번 계산한다 (글자 대비 7 이상, 보조 글자 4 이상, 강조 3 이상, 블록 색은 바탕 대비 1.5 이상). 내장 프리셋만 `text`/`accent`를 직접 지정할 수 있고, 사용자가 색을 바꾸면 지정값은 빠진다.
-  - 사용자 지정 값: `--idle`(바탕화면 투명도), `--radius`, `--font`, `--c-on-accent`도 `applyTheme()`가 설정한다. 고정 중(`.is-pinned`)은 `--c-surface` 그대로 불투명.
+  - 사용자 지정 값: `--idle`(배경 불투명도, 하단 막대로 조절, 모든 상태 공통), `--radius`, `--font`, `--c-on-accent`도 `applyTheme()`가 설정한다. 0.75 미만이면 위젯에 `is-sheer`(글자 테두리).
   - 구조 변수: `--panel-bg`, `--line`, `--block-bg` 등. `App.css`에서 `:root[data-style="glass|paper"]`별로 팔레트 변수를 조합해 정의한다.
   - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입에 이름을 추가하고 `App.css`에 `:root[data-style="..."]` 블록 하나를 추가하면 되도록 유지한다.
 - **시간 표현**: 자정부터의 시간(소수). `9.5` = 09:30. 자정을 넘기면 24 이상으로 이어간다 (`25` = 다음 날 01:00). 표시할 때는 `formatTime()`을 쓴다.
@@ -108,7 +109,9 @@ src-tauri/
   - `repeat = false`(한 번): `slot` + `week`가 이번 주일 때만 칸에 나온다. 체크하면 다음 주에도 완료로 남아 "지우기" 전까지 목록에 있다. 지난 주에 놓였던 안 한 일은 칸에서 빠지고 목록 "지난 일"로 간다.
   - 주가 바뀔 때 데이터를 고치는 작업(rollover)은 없다. 전부 `weekKey`와 오늘 요일로 계산한다 (`isDone`, `isPlaced`, `gridItems`, `groupTasks`).
 - 주는 월요일 날짜 문자열 `weekKey()` ("2026-12-07")로 구분한다.
-- 블록 위치는 그리드 높이 대비 **퍼센트**로 계산해서 창 크기가 바뀌어도 맞게 늘어나게 한다.
+- 블록 위치는 그리드 높이 대비 **퍼센트**로 계산해서 창 크기가 바뀌어도 맞게 늘어나게 한다. 한 시간이 `MIN_HOUR_PX`(28px)보다 작아지면 `.week-scroll`이 스크롤된다.
+- 스티커 좌표: `area`(grid/list) 영역 너비 대비 x·w, 콘텐츠 영역(상·하단 바 사이) 높이 대비 y. App이 ResizeObserver로 `geom`을 재서 넘긴다. `view`(week/day)별로 따로 보인다.
+- 창 너비: 시간표 최소 너비(`GRID_MIN`)를 지키도록 목록 너비를 줄이고, `setMinSize`로 창 최소 크기를 정한다 (시간표 접기 중엔 260px).
 - 새 창 API를 쓰면 `src-tauri/capabilities/default.json`에 권한을 추가해야 한다 (안 하면 조용히 실패한다).
 - UI 문구는 한국어. 짧고 담백하게.
 - 스티커 편집 모드(`stickerMode`) 중에는 그리드와 할일 목록을 잠금처럼 막는다 (`locked || stickerMode`). Ctrl+Z/Y와 Delete는 스티커에 적용된다 (스티커는 할일과 따로 `useHistory`).
@@ -122,6 +125,7 @@ src-tauri/
 - 윈도우 아크릴 효과(`setEffects`)는 쓰지 않는다. 창이 포커스를 잃으면 회색 불투명으로 바뀌어서 "클릭 안 할 때 반투명" 요구와 반대가 된다. 투명도는 CSS `--panel-bg`(평소) / `--panel-bg-focus`(클릭해서 쓰는 중)로 만든다.
 - 포커스 감지: Tauri `onFocusChanged`와 웹뷰의 focus/blur 이벤트 둘 다 윈도우에서 믿을 수 없다. `App.tsx`는 네이티브 창 포커스 또는 `document.hasFocus()`를 클릭 때마다, 그리고 300ms마다 확인한다.
 - 고정 안 된 상태에서 클릭하면 바탕화면 층을 벗어나 맨 앞으로 오고(`setAlwaysOnTop(true→false)` 토글이 실제로 앞으로 올리는 방법), 포커스를 잃으면 다시 바탕화면 층으로 내려간다.
+- Vite HMR로 `Stickers.tsx`가 다시 로드되면 이미지 URL 캐시가 비어 스티커가 안 보일 수 있다. 위젯에서 F5로 새로고침하면 돌아온다 (실제 사용엔 영향 없음).
 - 테스트할 때 computer-use 클릭은 직후 포커스를 원래 앱으로 돌려놓아서 포커스 관련 동작을 확인할 수 없다. PowerShell `SetForegroundWindow`로 위젯을 앞으로 가져와 확인한다. 겹침 테스트용 창은 직접 만든 창만 쓰고, 사용자의 기존 창(메모장 등)은 절대 옮기거나 닫지 않는다.
 - 현재 바탕화면 층 모드는 Win+D(바탕화면 보기)에 같이 숨겨진다. 완전히 바탕화면에 붙이려면 WorkerW 방식이 필요하다 (로드맵 참고).
 - PowerShell로 스크린샷을 찍을 때 DPI 인식을 켜지 않으면 좌표가 어긋나 잘린다.

@@ -40,18 +40,96 @@ export function useStickerUrls(files: string[]): Record<string, string> {
 
 // ---------- shared geometry ----------
 
-/** Position a box the size of a sticker (rotation included, flip not). */
-function boxStyle(s: Sticker): React.CSSProperties {
+export interface Span {
+  left: number;
+  width: number;
+}
+
+/**
+ * Where the widget's parts are, in px from the widget's top-left corner.
+ * grid / list are null while hidden (list folded, timetable folded).
+ */
+export interface StickerGeom {
+  W: number;
+  H: number;
+  /** Content area (between top and bottom bars): y fractions are relative to this */
+  top: number;
+  height: number;
+  grid: Span | null;
+  list: Span | null;
+}
+
+const MIN_PX = 16;
+
+interface Box {
+  cx: number;
+  cy: number;
+  w: number;
+}
+
+/** A sticker's center and width in widget px, or null while its area is hidden. */
+export function stickerBox(s: Sticker, g: StickerGeom): Box | null {
+  const a = g[s.area ?? "grid"];
+  if (!a) return null;
+  return { cx: a.left + s.x * a.width, cy: g.top + s.y * g.height, w: s.w * a.width };
+}
+
+/** The area under a point: whichever of grid / list it is closer to. */
+function areaAt(g: StickerGeom, x: number): "grid" | "list" {
+  if (!g.list) return "grid";
+  if (!g.grid) return "list";
+  const border = (g.grid.left + g.grid.width + g.list.left) / 2;
+  return x >= border ? "list" : "grid";
+}
+
+/** Store a box (widget px) as fractions of the area under its center. */
+export function placeBox(g: StickerGeom, box: Box): Pick<Sticker, "area" | "x" | "y" | "w"> {
+  const area = areaAt(g, box.cx);
+  const a = g[area]!;
+  const cx = clamp(box.cx, 0, g.W);
+  const cy = clamp(box.cy, 0, g.H);
   return {
-    left: `${s.x * 100}%`,
-    top: `${s.y * 100}%`,
-    width: `${s.w * 100}%`,
+    area,
+    x: (cx - a.left) / a.width,
+    y: (cy - g.top) / g.height,
+    w: clamp(box.w, MIN_PX, g.W * 1.5) / a.width,
+  };
+}
+
+/** A v6 sticker (fractions of the whole widget) in today's area terms. */
+export function legacySticker(s: Sticker, g: StickerGeom): Sticker {
+  return { ...s, view: s.view ?? "week", ...placeBox(g, { cx: s.x * g.W, cy: s.y * g.H, w: s.w * g.W }) };
+}
+
+/** Position a box the size of a sticker (rotation included, flip not). */
+function boxStyle(b: Box, s: Sticker): React.CSSProperties {
+  return {
+    left: b.cx,
+    top: b.cy,
+    width: b.w,
     aspectRatio: `${1} / ${s.aspect}`,
     transform: `translate(-50%, -50%) rotate(${s.rot}deg)`,
   };
 }
 
-const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+/**
+ * Share of the sticker covered by blocks. Only the middle of the image counts:
+ * images usually have see-through margins, and the box of a rotated sticker is larger than it looks.
+ */
+function coverage(r: DOMRect, blocks: DOMRect[]) {
+  const ix = r.width * 0.2;
+  const iy = r.height * 0.2;
+  const L = r.left + ix, R = r.right - ix, T = r.top + iy, B = r.bottom - iy;
+  const area = (R - L) * (B - T);
+  if (area <= 0) return 0;
+  let covered = 0;
+  for (const b of blocks) {
+    const w = Math.min(R, b.right) - Math.max(L, b.left);
+    const h = Math.min(B, b.bottom) - Math.max(T, b.top);
+    if (w > 0 && h > 0) covered += w * h;
+  }
+  return covered / area;
+}
 
 // ---------- the images ----------
 
@@ -59,12 +137,13 @@ interface LayerProps {
   layer: "front" | "back";
   stickers: Sticker[];
   urls: Record<string, string>;
+  geom: StickerGeom | null;
   /** Anything that moves blocks around; overlap is re-checked when it changes */
   watch: unknown;
 }
 
 /** Draws one layer of stickers. Never takes clicks: editing happens in StickerFrames. */
-export function StickerLayer({ layer, stickers, urls, watch }: LayerProps) {
+export function StickerLayer({ layer, stickers, urls, geom, watch }: LayerProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [faded, setFaded] = useState<string>("");
   const [tick, setTick] = useState(0);
@@ -83,7 +162,7 @@ export function StickerLayer({ layer, stickers, urls, watch }: LayerProps) {
     ref.current.querySelectorAll<HTMLElement>("[data-sticker]").forEach((el) => {
       if (el.dataset.fade !== "1") return;
       const r = el.getBoundingClientRect();
-      if (blocks.some((b) => overlaps(r, b))) ids.push(el.dataset.sticker!);
+      if (coverage(r, blocks) > 0.15) ids.push(el.dataset.sticker!);
     });
     const next = ids.join(",");
     if (next !== faded) setFaded(next);
@@ -94,21 +173,26 @@ export function StickerLayer({ layer, stickers, urls, watch }: LayerProps) {
   const fadedSet = new Set(faded.split(","));
   return (
     <div ref={ref} className={`sticker-layer sticker-layer-${layer}`} aria-hidden>
-      {stickers
-        .filter((s) => s.layer === layer)
-        .map((s) => (
-          <div
-            key={s.id}
-            className="sticker"
-            data-sticker={s.id}
-            data-fade={s.fadeOnBlocks ? "1" : "0"}
-            style={{ ...boxStyle(s), opacity: s.opacity * (fadedSet.has(s.id) ? 0.35 : 1) }}
-          >
-            {urls[s.file] && (
-              <img src={urls[s.file]} draggable={false} style={{ transform: s.flip ? "scaleX(-1)" : undefined }} alt="" />
-            )}
-          </div>
-        ))}
+      {geom &&
+        stickers
+          .filter((s) => s.layer === layer)
+          .map((s) => {
+            const b = stickerBox(s, geom);
+            if (!b) return null;
+            return (
+              <div
+                key={s.id}
+                className="sticker"
+                data-sticker={s.id}
+                data-fade={s.fadeOnBlocks ? "1" : "0"}
+                style={{ ...boxStyle(b, s), opacity: s.opacity * (fadedSet.has(s.id) ? 0.35 : 1) }}
+              >
+                {urls[s.file] && (
+                  <img src={urls[s.file]} draggable={false} style={{ transform: s.flip ? "scaleX(-1)" : undefined }} alt="" />
+                )}
+              </div>
+            );
+          })}
     </div>
   );
 }
@@ -117,6 +201,7 @@ export function StickerLayer({ layer, stickers, urls, watch }: LayerProps) {
 
 interface FramesProps {
   stickers: Sticker[];
+  geom: StickerGeom;
   selectedId: string | null;
   onSelect: (id: string) => void;
   /** Live change while dragging */
@@ -127,27 +212,26 @@ interface FramesProps {
 
 type Gesture = "move" | "scale" | "rotate";
 
-const MIN_W = 0.03;
-const MAX_W = 1.5;
-
 /**
  * Handles over every sticker while sticker editing is on.
  * Drag = move, corner = resize, top knob = rotate (Shift snaps to 15°),
  * wheel = resize, Shift+wheel = rotate.
  */
-export function StickerFrames({ stickers, selectedId, onSelect, onDraft, onCommit }: FramesProps) {
+export function StickerFrames({ stickers, geom, selectedId, onSelect, onDraft, onCommit }: FramesProps) {
   const ref = useRef<HTMLDivElement>(null);
   const live = useRef<Sticker | null>(null);
   const wheelTimer = useRef<number | undefined>(undefined);
 
   function start(e: React.PointerEvent, s: Sticker, kind: Gesture) {
     if (e.button !== 0) return;
+    const b = stickerBox(s, geom);
+    if (!b) return;
     e.stopPropagation();
     e.preventDefault();
     onSelect(s.id);
     const host = ref.current!.getBoundingClientRect();
-    const cx = host.left + s.x * host.width;
-    const cy = host.top + s.y * host.height;
+    const cx = host.left + b.cx;
+    const cy = host.top + b.cy;
     const x0 = e.clientX;
     const y0 = e.clientY;
     const d0 = Math.max(4, Math.hypot(x0 - cx, y0 - cy));
@@ -159,14 +243,11 @@ export function StickerFrames({ stickers, selectedId, onSelect, onDraft, onCommi
     const move = (ev: PointerEvent) => {
       let next = s;
       if (kind === "move") {
-        next = {
-          ...s,
-          x: clamp(s.x + (ev.clientX - x0) / host.width, 0, 1),
-          y: clamp(s.y + (ev.clientY - y0) / host.height, 0, 1),
-        };
+        // Moving across the list border re-attaches the sticker to the other area.
+        next = { ...s, ...placeBox(geom, { cx: b.cx + ev.clientX - x0, cy: b.cy + ev.clientY - y0, w: b.w }) };
       } else if (kind === "scale") {
         const d = Math.hypot(ev.clientX - cx, ev.clientY - cy);
-        next = { ...s, w: clamp((s.w * d) / d0, MIN_W, MAX_W) };
+        next = { ...s, ...placeBox(geom, { ...b, w: (b.w * d) / d0 }) };
       } else {
         const a = Math.atan2(ev.clientY - cy, ev.clientX - cx);
         let rot = s.rot + ((a - a0) * 180) / Math.PI;
@@ -190,9 +271,11 @@ export function StickerFrames({ stickers, selectedId, onSelect, onDraft, onCommi
 
   function wheel(e: React.WheelEvent, s: Sticker) {
     const base = live.current?.id === s.id ? live.current : s;
+    const b = stickerBox(base, geom);
+    if (!b) return;
     const next = e.shiftKey
       ? { ...base, rot: base.rot + Math.sign(e.deltaY || e.deltaX) * 5 }
-      : { ...base, w: clamp(base.w * Math.pow(1.1, -Math.sign(e.deltaY)), MIN_W, MAX_W) };
+      : { ...base, ...placeBox(geom, { ...b, w: b.w * Math.pow(1.1, -Math.sign(e.deltaY)) }) };
     live.current = next;
     onSelect(s.id);
     onDraft(next);
@@ -206,11 +289,14 @@ export function StickerFrames({ stickers, selectedId, onSelect, onDraft, onCommi
 
   return (
     <div ref={ref} className="sticker-frames">
-      {stickers.map((s) => (
+      {stickers.map((s) => {
+        const b = stickerBox(s, geom);
+        if (!b) return null;
+        return (
         <div
           key={s.id}
           className={`sticker-frame ${s.id === selectedId ? "is-selected" : ""}`}
-          style={boxStyle(s)}
+          style={boxStyle(b, s)}
           data-sticker-frame
           onPointerDown={(e) => start(e, s, "move")}
           onWheel={(e) => wheel(e, s)}
@@ -224,7 +310,8 @@ export function StickerFrames({ stickers, selectedId, onSelect, onDraft, onCommi
             </>
           )}
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

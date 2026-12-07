@@ -16,7 +16,7 @@
         "title": "TimeTable",
         "width": 980,
         "height": 600,
-        "minWidth": 420,
+        "minWidth": 260,
         "minHeight": 320,
         "decorations": false,
         "transparent": true,
