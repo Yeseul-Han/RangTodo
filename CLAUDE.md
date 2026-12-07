@@ -180,3 +180,5 @@ src-tauri/
 - 실제 위젯의 DOM·콘솔을 보려면 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223 npm run tauri dev`로 켜고 `http://127.0.0.1:9223/json`의 webSocketDebuggerUrl로 `Runtime.evaluate` (Node 22 내장 WebSocket으로 짧은 스크립트).
 - `npx tsc -b`는 `vite.config.js`·`*.tsbuildinfo`를 만든다(.gitignore에 있음). 타입 확인은 `npx tsc --noEmit -p tsconfig.json` 또는 `npm run build`.
 - 웹뷰 화면이 창보다 최대 1px 크게 잡힐 수 있다(배율 150% 등 소수 DPI). 창 가장자리에 붙는 테두리는 오른쪽·아래가 잘린다 → 유리 스타일은 `.widget::before`로 `inset: 0 1px 1px 0`에 그린다.
+- 유리 스타일의 그리드 선(`--line`, `--grid-frame`)은 `--c-sub`(자동 글자색)에서 만든다. `--c-surface`로 만들면 밝은 바탕화면에서 안 보인다. 팝업 안에서는 `--pop-sub`로 다시 정의.
+- 밝은 바탕 테스트: 스크래치패드 `whitebg.ps1`로 직접 만든 흰 창을 위젯 뒤에 몇 초 깔고 `snap.ps1 -Focus`로 캡처 (사용자 창은 안 건드림).

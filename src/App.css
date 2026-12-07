@@ -1194,11 +1194,17 @@ button {
     inset 0 0 28px color-mix(in srgb, var(--glass-rim) 14%, transparent);
 }
 :root[data-style="glass"] { --glass-hi: #FFFFFF; --glass-rim: color-mix(in srgb, var(--c-accent) 55%, #FFFFFF); }
-/* grid lines: finer, the half hours dotted, the outer frame closed */
+/* grid lines: fine inside, the outer frame closed. They follow the automatic text color (--c-sub, which
+   flips with what is behind the widget), so the grid stays visible on light and dark desktops alike. */
 :root[data-style="glass"] {
-  --line: color-mix(in srgb, var(--c-surface) 30%, transparent);
+  --line: color-mix(in srgb, var(--c-sub) 26%, transparent);
+  --grid-frame: color-mix(in srgb, var(--c-sub) 45%, transparent);
 }
-:root[data-style="glass"] .day-cols { border-top-color: color-mix(in srgb, var(--c-surface) 45%, transparent); border-bottom-color: color-mix(in srgb, var(--c-surface) 45%, transparent); }
-:root[data-style="glass"] .day-col:first-of-type { border-left-color: color-mix(in srgb, var(--c-surface) 45%, transparent); }
-:root[data-style="glass"] .day-col:last-of-type { border-right-color: color-mix(in srgb, var(--c-surface) 45%, transparent); }
+:root[data-style="glass"] .day-cols { border-top-color: var(--grid-frame); border-bottom-color: var(--grid-frame); }
+:root[data-style="glass"] .day-col:first-of-type { border-left-color: var(--grid-frame); }
+:root[data-style="glass"] .day-col:last-of-type { border-right-color: var(--grid-frame); }
+/* popups sit on their own solid sheet: lines there follow the popup text */
+:root[data-style="glass"] :is(.panel, .dialog, .menu, .sticker-help, .tour-card) {
+  --line: color-mix(in srgb, var(--pop-sub) 25%, transparent);
+}
 :root[data-style="glass"] .day-col.is-today { background: color-mix(in srgb, var(--c-surface) 14%, transparent); }
