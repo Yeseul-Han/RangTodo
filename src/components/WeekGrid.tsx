@@ -1,20 +1,37 @@
-import { useEffect, useState } from "react";
-import type { Block, GridSettings } from "../types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Block, DayIndex, GridSettings } from "../types";
+import { DAY_NAMES, clamp, formatTime, mondayOf, snapTo } from "../lib/time";
+import { layoutDay } from "../lib/layout";
 
-const DAY_NAMES = ["월", "화", "수", "목", "금", "토", "일"];
+/** Pointer travel (px) before a press counts as a drag rather than a click. */
+const DRAG_THRESHOLD = 3;
 
-function mondayOf(date: Date) {
-  const d = new Date(date);
-  const offset = (d.getDay() + 6) % 7; // Monday = 0
-  d.setDate(d.getDate() - offset);
-  d.setHours(0, 0, 0, 0);
-  return d;
+type DragKind = "move" | "resize-top" | "resize-bottom" | "create";
+
+interface DragState {
+  kind: DragKind;
+  pointerId: number;
+  x0: number;
+  y0: number;
+  moved: boolean;
+  /** The block as it was when the drag began (for create: a seed block) */
+  origin: Block;
+  /** move: hours between the pointer and the block start; create: anchor hour */
+  anchor: number;
 }
 
-export function formatTime(h: number) {
-  const hh = Math.floor(h) % 24;
-  const mm = Math.round((h % 1) * 60);
-  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+interface Props {
+  blocks: Block[];
+  grid: GridSettings;
+  locked: boolean;
+  selectedId: string | null;
+  /** A block being created in the editor, shown before it is saved */
+  pending: Block | null;
+  onSelect: (id: string | null) => void;
+  onChange: (block: Block) => void;
+  onCreate: (block: Block) => void;
+  onEdit: (id: string) => void;
+  onMenu: (id: string, x: number, y: number) => void;
 }
 
 /** Current time as grid hours; after-midnight times map past 24 when the grid extends there. */
@@ -23,28 +40,156 @@ function nowHours(grid: GridSettings, now: Date) {
   return h < grid.startHour && h + 24 <= grid.endHour ? h + 24 : h;
 }
 
-interface Props {
-  blocks: Block[];
-  grid: GridSettings;
-}
-
-export function WeekGrid({ blocks, grid }: Props) {
+export function WeekGrid(props: Props) {
+  const { blocks, grid, locked, selectedId, pending } = props;
+  const colsRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const [draft, setDraft] = useState<Block | null>(null);
   const [now, setNow] = useState(() => new Date());
+
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(t);
   }, []);
 
-  const monday = mondayOf(now);
   const span = grid.endHour - grid.startHour;
   const pct = (h: number) => `${((h - grid.startHour) / span) * 100}%`;
 
-  // After midnight but before the grid start, "today" in the grid is still yesterday's column.
-  const nh = nowHours(grid, now);
-  const todayIdx = ((now.getDay() + 6) % 7 - (nh >= 24 ? 1 : 0) + 7) % 7;
-  const showNow = nh >= grid.startHour && nh <= grid.endHour;
+  // ---------- geometry ----------
 
-  const hours = Array.from({ length: span }, (_, i) => grid.startHour + i);
+  function pointToGrid(clientX: number, clientY: number) {
+    const r = colsRef.current!.getBoundingClientRect();
+    const day = clamp(Math.floor(((clientX - r.left) / r.width) * 7), 0, 6) as DayIndex;
+    const hour = grid.startHour + ((clientY - r.top) / r.height) * span;
+    return { day, hour };
+  }
+
+  /** Apply the current pointer position to the drag, returning the updated block. */
+  function computeDraft(d: DragState, clientX: number, clientY: number): Block {
+    const { day, hour } = pointToGrid(clientX, clientY);
+    const { snap, startHour, endHour } = grid;
+    const o = d.origin;
+    switch (d.kind) {
+      case "move": {
+        const dur = o.end - o.start;
+        const start = clamp(snapTo(hour - d.anchor, snap), startHour, endHour - dur);
+        return { ...o, day, start, end: start + dur };
+      }
+      case "resize-top":
+        return { ...o, start: clamp(snapTo(hour, snap), startHour, o.end - snap) };
+      case "resize-bottom":
+        return { ...o, end: clamp(snapTo(hour, snap), o.start + snap, endHour) };
+      case "create": {
+        const cur = clamp(snapTo(hour, snap), startHour, endHour);
+        let start = Math.min(d.anchor, cur);
+        let end = Math.max(d.anchor, cur);
+        if (end - start < snap) end = Math.min(start + snap, endHour);
+        if (end - start < snap) start = end - snap;
+        return { ...o, start, end };
+      }
+    }
+  }
+
+  // ---------- pointer handling ----------
+
+  function onPointerDown(e: React.PointerEvent) {
+    if (locked || e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    const blockEl = target.closest<HTMLElement>("[data-block-id]");
+    const { day, hour } = pointToGrid(e.clientX, e.clientY);
+    let kind: DragKind;
+    let origin: Block;
+    let anchor = 0;
+
+    if (blockEl) {
+      const block = blocks.find((b) => b.id === blockEl.dataset.blockId);
+      if (!block) return;
+      const handle = target.closest<HTMLElement>("[data-handle]")?.dataset.handle;
+      kind = handle === "top" ? "resize-top" : handle === "bottom" ? "resize-bottom" : "move";
+      origin = block;
+      anchor = hour - block.start;
+      props.onSelect(block.id);
+    } else {
+      kind = "create";
+      anchor = clamp(Math.floor(hour / grid.snap) * grid.snap, grid.startHour, grid.endHour - grid.snap);
+      origin = { id: crypto.randomUUID(), day, start: anchor, end: anchor + grid.snap, title: "", color: 0 };
+      props.onSelect(null);
+    }
+
+    dragRef.current = { kind, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, origin, anchor };
+    colsRef.current!.setPointerCapture(e.pointerId);
+  }
+
+  function onPointerMove(e: React.PointerEvent) {
+    const d = dragRef.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < DRAG_THRESHOLD) return;
+    d.moved = true;
+    setDraft(computeDraft(d, e.clientX, e.clientY));
+  }
+
+  function onPointerUp(e: React.PointerEvent) {
+    const d = dragRef.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+    colsRef.current?.releasePointerCapture(e.pointerId);
+    if (!d.moved) return;
+    const result = computeDraft(d, e.clientX, e.clientY);
+    setDraft(null);
+    if (d.kind === "create") props.onCreate(result);
+    else if (result.day !== d.origin.day || result.start !== d.origin.start || result.end !== d.origin.end) {
+      props.onChange(result);
+    }
+  }
+
+  function onPointerCancel() {
+    dragRef.current = null;
+    setDraft(null);
+  }
+
+  function onDoubleClick(e: React.MouseEvent) {
+    if (locked) return;
+    const blockEl = (e.target as HTMLElement).closest<HTMLElement>("[data-block-id]");
+    if (blockEl) {
+      props.onEdit(blockEl.dataset.blockId!);
+      return;
+    }
+    // Double-click on empty space: one-hour block starting at the clicked slot.
+    const { day, hour } = pointToGrid(e.clientX, e.clientY);
+    const start = clamp(Math.floor(hour / grid.snap) * grid.snap, grid.startHour, grid.endHour - 1);
+    props.onCreate({ id: crypto.randomUUID(), day, start, end: start + 1, title: "", color: 0 });
+  }
+
+  function onContextMenu(e: React.MouseEvent) {
+    e.preventDefault();
+    if (locked) return;
+    const blockEl = (e.target as HTMLElement).closest<HTMLElement>("[data-block-id]");
+    if (!blockEl) return;
+    props.onSelect(blockEl.dataset.blockId!);
+    props.onMenu(blockEl.dataset.blockId!, e.clientX, e.clientY);
+  }
+
+  // ---------- render data ----------
+
+  const shown = useMemo(() => {
+    let list = draft ? blocks.map((b) => (b.id === draft.id ? draft : b)) : blocks;
+    if (draft && !blocks.some((b) => b.id === draft.id)) list = [...list, draft];
+    if (pending) list = [...list, pending];
+    return list.filter((b) => b.end > grid.startHour && b.start < grid.endHour);
+  }, [blocks, draft, pending, grid.startHour, grid.endHour]);
+
+  const slots = useMemo(() => {
+    const map = new Map<string, { col: number; cols: number }>();
+    for (let d = 0; d < 7; d++) layoutDay(shown.filter((b) => b.day === d)).forEach((v, k) => map.set(k, v));
+    return map;
+  }, [shown]);
+
+  const monday = mondayOf(now);
+  const nh = nowHours(grid, now);
+  // Between midnight and the grid end, "today" in the grid is still yesterday's column.
+  const todayIdx = (((now.getDay() + 6) % 7) - (nh >= 24 ? 1 : 0) + 7) % 7;
+  const showNow = nh >= grid.startHour && nh <= grid.endHour;
+  const hours = Array.from({ length: Math.ceil(span) }, (_, i) => grid.startHour + i);
 
   return (
     <div className="week">
@@ -71,7 +216,16 @@ export function WeekGrid({ blocks, grid }: Props) {
           ))}
         </div>
 
-        <div className="day-cols">
+        <div
+          ref={colsRef}
+          className={`day-cols ${locked ? "" : "is-editable"}`}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerCancel}
+          onDoubleClick={onDoubleClick}
+          onContextMenu={onContextMenu}
+        >
           {hours.map((h) => (
             <div key={h} className="hour-line" style={{ top: pct(h) }} />
           ))}
@@ -81,24 +235,39 @@ export function WeekGrid({ blocks, grid }: Props) {
               className={`day-col ${i === todayIdx ? "is-today" : ""}`}
               style={{ left: `${(i / 7) * 100}%`, width: `${100 / 7}%` }}
             >
-              {blocks
+              {shown
                 .filter((b) => b.day === i)
-                .map((b) => (
-                  <div
-                    key={b.id}
-                    className="block"
-                    style={{
-                      top: pct(Math.max(b.start, grid.startHour)),
-                      height: `calc(${((Math.min(b.end, grid.endHour) - Math.max(b.start, grid.startHour)) / span) * 100}% - 2px)`,
-                      ["--bc" as string]: `var(--b${b.color})`,
-                    }}
-                  >
-                    <div className="block-title">{b.title}</div>
-                    <div className="block-time">
-                      {formatTime(b.start)} – {formatTime(b.end)}
+                .map((b) => {
+                  const slot = slots.get(b.id) ?? { col: 0, cols: 1 };
+                  const top = Math.max(b.start, grid.startHour);
+                  const bottom = Math.min(b.end, grid.endHour);
+                  const isDraft = b.id === draft?.id || b.id === pending?.id;
+                  return (
+                    <div
+                      key={b.id}
+                      data-block-id={b.id}
+                      className={`block ${b.id === selectedId ? "is-selected" : ""} ${isDraft ? "is-draft" : ""}`}
+                      style={{
+                        top: pct(top),
+                        height: `calc(${((bottom - top) / span) * 100}% - 2px)`,
+                        left: `calc(${(slot.col / slot.cols) * 100}% + 2px)`,
+                        width: `calc(${100 / slot.cols}% - 4px)`,
+                        ["--bc" as string]: `var(--b${b.color})`,
+                      }}
+                    >
+                      <div className="block-title">{b.title || "새 일정"}</div>
+                      <div className="block-time">
+                        {formatTime(b.start)} – {formatTime(b.end)}
+                      </div>
+                      {!locked && (
+                        <>
+                          <div className="handle handle-top" data-handle="top" />
+                          <div className="handle handle-bottom" data-handle="bottom" />
+                        </>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
             </div>
           ))}
           {showNow && (

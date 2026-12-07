@@ -38,23 +38,36 @@ cargo build            # src-tauri 에서 Rust 컴파일 확인
 npm run tauri build    # 설치 파일(.exe/.msi) 생성
 ```
 
-작업 후에는 최소한 `npm run build` 가 통과하는지 확인한다. 화면 변경은 앱을 실행해 스크린샷으로 확인한다 (PowerShell + System.Drawing, `SetProcessDPIAware` 호출 후 창 제목 "TimeTable"로 찾기).
+작업 후에는 최소한 `npm run build` 가 통과하는지 확인한다. 화면 변경은 앱을 실행해 확인한다.
+- 스크린샷만 필요하면: PowerShell + System.Drawing, `SetProcessDPIAware` 호출 후 창 제목 "TimeTable"로 찾기.
+- 드래그 같은 상호작용 테스트는 computer-use 도구로 한다. `request_access`에 앱 이름 `timetable.exe`를 넘겨야 한다 ("TimeTable"은 못 찾음). 위젯이 4K 모니터에서 작게 보이므로 `zoom`으로 확대해서 좌표를 계산한다. 드래그는 `left_mouse_down` → `mouse_move` 여러 번 → `left_mouse_up`.
+- 개발 모드에서 위젯을 클릭하고 F5를 누르면 페이지가 새로고침되어 저장본 불러오기를 확인할 수 있다.
 
 ## 구조
 
 ```
 src/
-  App.tsx                 위젯 틀: 상단 바(보기·테마·스티커·고정·닫기), 하단 바(잠금)
-  App.css                 모든 스타일. 테마 레이어 → 기본 → 위젯 틀 → 그리드 순
+  App.tsx                 앱 상태의 중심: 블록(실행 취소 기록 포함), 테마, 고정, 잠금, 저장, 단축키,
+                          편집 창·우클릭 메뉴 열기. 상단 바와 하단 바(잠금)도 여기
+  App.css                 모든 스타일. 테마 레이어 → 기본 → 위젯 틀 → 그리드 → 편집 상호작용 → 대화상자 → 메뉴
   types.ts                Block, Theme, Palette, GridSettings 타입
   themes.ts               내장 테마 목록과 applyTheme()
-  sampleData.ts           임시 예시 블록 (저장 기능 생기면 제거)
+  sampleData.ts           첫 실행 때만 쓰는 예시 블록
   components/
-    WeekGrid.tsx          주간 그리드 렌더링
+    WeekGrid.tsx          주간 그리드 + 포인터 상호작용 (드래그 생성·이동·위아래 리사이즈, 더블클릭, 우클릭)
+    BlockEditor.tsx       블록 편집 대화상자 (제목, 요일, 시간, 색, 메모)
+    BlockMenu.tsx         블록 우클릭 메뉴 (편집, 복제, 색, 삭제)
+  hooks/
+    useHistory.ts         실행 취소/다시 실행이 되는 상태
+  lib/
+    time.ts               시간 계산·표시 (formatTime, parseTime, snapTo, mondayOf, DAY_NAMES)
+    layout.ts             겹치는 블록 나란히 배치 계산
+    storage.ts            저장 형식(SavedState)과 Rust 저장 명령 호출
 src-tauri/
   tauri.conf.json         창 설정 (테두리 없음, 투명, 아크릴, alwaysOnBottom)
   capabilities/default.json  프론트에서 쓰는 창 API 권한 목록
-  src/lib.rs              Tauri 진입점
+  src/lib.rs              Tauri 진입점 + load_state / save_state 명령
+                          (%APPDATA%\com.timetable.widget\state.json, 임시 파일에 쓰고 교체, 직전 저장본은 state.backup.json)
 ```
 
 ## 코드 규칙
@@ -77,3 +90,6 @@ src-tauri/
 - Glass의 흐림은 CSS `backdrop-filter`가 아니라 윈도우 아크릴 효과(`setEffects`)로 만든다. 웹뷰는 창 바깥(바탕화면)을 흐리게 할 수 없기 때문이다. Paper 테마로 바꿀 때는 `clearEffects()`.
 - 현재 바탕화면 층 모드는 Win+D(바탕화면 보기)에 같이 숨겨진다. 완전히 바탕화면에 붙이려면 WorkerW 방식이 필요하다 (로드맵 참고).
 - PowerShell로 스크린샷을 찍을 때 DPI 인식을 켜지 않으면 좌표가 어긋나 잘린다.
+- `<input type="time">`은 OS 언어 설정을 따라 "03:00 PM"처럼 보인다. 값 자체는 항상 "HH:MM" 24시간 형식이다.
+- 저장 형식을 바꾸면 `SavedState.version`을 올리고 불러올 때 이전 버전을 변환한다. 사용자의 기존 시간표를 날리면 안 된다.
+- 웹뷰 기본 우클릭 메뉴(새로고침·검사)는 `App.tsx`에서 전역으로 막는다.

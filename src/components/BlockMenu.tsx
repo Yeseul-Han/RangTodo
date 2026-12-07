@@ -1,0 +1,68 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Copy, Pencil, Trash2 } from "lucide-react";
+
+interface Props {
+  x: number;
+  y: number;
+  color: number;
+  onEdit: () => void;
+  onDuplicate: () => void;
+  onColor: (color: number) => void;
+  onDelete: () => void;
+  onClose: () => void;
+}
+
+/** Right-click menu for a block. Positioned at the cursor, nudged to stay inside the window. */
+export function BlockMenu({ x, y, color, onEdit, onDuplicate, onColor, onDelete, onClose }: Props) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: x, top: y });
+
+  useLayoutEffect(() => {
+    const r = ref.current!.getBoundingClientRect();
+    setPos({
+      left: Math.min(x, window.innerWidth - r.width - 6),
+      top: Math.min(y, window.innerHeight - r.height - 6),
+    });
+  }, [x, y]);
+
+  useEffect(() => {
+    const close = (e: Event) => {
+      if (!ref.current?.contains(e.target as Node)) onClose();
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("pointerdown", close, true);
+    window.addEventListener("keydown", esc);
+    window.addEventListener("blur", onClose);
+    return () => {
+      window.removeEventListener("pointerdown", close, true);
+      window.removeEventListener("keydown", esc);
+      window.removeEventListener("blur", onClose);
+    };
+  }, [onClose]);
+
+  return (
+    <div ref={ref} className="menu" style={pos}>
+      <button className="menu-item" onClick={onEdit}>
+        <Pencil size={14} /> 편집
+      </button>
+      <button className="menu-item" onClick={onDuplicate}>
+        <Copy size={14} /> 복제
+      </button>
+      <div className="menu-swatches">
+        {[0, 1, 2, 3].map((i) => (
+          <button
+            key={i}
+            className={`swatch swatch-sm ${color === i ? "is-on" : ""}`}
+            style={{ background: `var(--b${i})` }}
+            onClick={() => onColor(i)}
+            aria-label={`색 ${i + 1}`}
+          />
+        ))}
+      </div>
+      <div className="menu-sep" />
+      <button className="menu-item menu-danger" onClick={onDelete}>
+        <Trash2 size={14} /> 삭제
+      </button>
+    </div>
+  );
+}
