@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getCurrentWindow, Effect } from "@tauri-apps/api/window";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   Archive,
   CalendarDays,
@@ -113,10 +113,54 @@ export default function App() {
 
   useEffect(() => {
     applyTheme(theme);
-    // Glass blurs the desktop behind the window with Windows acrylic; paper is opaque.
-    if (theme.style === "glass") appWindow.setEffects({ effects: [Effect.Acrylic] });
-    else appWindow.clearEffects();
   }, [theme]);
+
+  // ---------- focus: opaque and in front while in use, see-through on the desktop otherwise ----------
+
+  const [focused, setFocused] = useState(true);
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
+
+  useEffect(() => {
+    // Focus has two sides on Windows: the native window (Tauri's onFocusChanged) and the WebView2
+    // page inside it (document.hasFocus(), whose focus/blur events are unreliable). Treat the widget
+    // as focused if either says so, re-checked on every press and on a short interval.
+    let windowFocused = false;
+    let current = document.hasFocus();
+    setFocused(current);
+    const sync = () => {
+      const now = windowFocused || document.hasFocus();
+      if (now === current) return;
+      current = now;
+      setFocused(now);
+      if (pinnedRef.current) return;
+      if (now) {
+        // Leave the desktop layer and come to the front. Toggling always-on-top is what
+        // actually raises the window in the z-order on Windows.
+        appWindow
+          .setAlwaysOnBottom(false)
+          .then(() => appWindow.setAlwaysOnTop(true))
+          .then(() => appWindow.setAlwaysOnTop(false));
+      } else {
+        appWindow.setAlwaysOnBottom(true);
+      }
+    };
+    const unlisten = appWindow.onFocusChanged(({ payload }) => {
+      windowFocused = payload;
+      sync();
+    });
+    const timer = setInterval(sync, 300);
+    window.addEventListener("pointerdown", sync, true);
+    window.addEventListener("focus", sync);
+    window.addEventListener("blur", sync);
+    return () => {
+      clearInterval(timer);
+      unlisten.then((f) => f());
+      window.removeEventListener("pointerdown", sync, true);
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("blur", sync);
+    };
+  }, []);
 
   // ---------- navigation ----------
 
@@ -269,7 +313,7 @@ export default function App() {
     src === "added" ? "삭제" : scope === "week" ? view === "week" ? "삭제 (이 주만)" : "삭제 (이 날만)" : "삭제 (매주)";
 
   return (
-    <div className={`widget ${locked ? "is-locked" : ""} ${scope === "week" && !locked ? "is-week-scope" : ""}`}>
+    <div className={`widget ${focused ? "is-focused" : ""} ${locked ? "is-locked" : ""} ${scope === "week" && !locked ? "is-week-scope" : ""}`}>
       <header className="topbar" data-tauri-drag-region>
         <div className="nav" data-tauri-drag-region>
           <button className="icon-btn icon-btn-sm" title="이전" onClick={() => move(-1)}>

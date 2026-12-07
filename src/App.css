@@ -1,4 +1,7 @@
 /* ---------- Theme layer ----------
+   The window itself is transparent (no Windows acrylic: it turns solid gray when unfocused).
+   The widget is see-through while idle on the desktop and nearly opaque while focused,
+   via --panel-bg / --panel-bg-focus per style.
    Palette colors arrive as --c-* and --b0..--b3 (see themes.ts).
    Each style below maps them onto structural variables the components use. */
 
@@ -9,7 +12,8 @@
 }
 
 :root[data-style="glass"] {
-  --panel-bg: color-mix(in srgb, var(--c-surface) 30%, transparent);
+  --panel-bg: color-mix(in srgb, var(--c-surface) 38%, transparent);
+  --panel-bg-focus: color-mix(in srgb, var(--c-surface) 94%, transparent);
   --panel-border: color-mix(in srgb, var(--c-surface) 65%, transparent);
   --line: color-mix(in srgb, var(--c-surface) 55%, transparent);
   --today-bg: color-mix(in srgb, var(--c-surface) 22%, transparent);
@@ -21,7 +25,8 @@
 }
 
 :root[data-style="paper"] {
-  --panel-bg: var(--c-surface);
+  --panel-bg: color-mix(in srgb, var(--c-surface) 80%, transparent);
+  --panel-bg-focus: var(--c-surface);
   --panel-border: color-mix(in srgb, var(--c-sub) 25%, transparent);
   --line: color-mix(in srgb, var(--c-sub) 16%, transparent);
   --today-bg: color-mix(in srgb, var(--c-accent) 6%, transparent);
@@ -64,13 +69,15 @@ button {
   border: 1px solid var(--panel-border);
   border-radius: var(--radius);
   overflow: hidden;
+  transition: background-color 0.25s ease;
 }
+.widget.is-focused { background: var(--panel-bg-focus); }
 
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px 4px 14px;
+  padding: 10px 12px 4px 18px;
   flex: none;
 }
 
@@ -103,14 +110,14 @@ button {
 .content {
   flex: 1;
   min-height: 0;
-  padding: 0 10px;
+  padding: 0 16px 0 12px;
 }
 
 .bottombar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 10px 8px 14px;
+  padding: 6px 12px 10px 18px;
   flex: none;
 }
 .hint { font-size: 11px; color: var(--c-sub); }
@@ -134,7 +141,7 @@ button {
   height: 100%;
   display: flex;
   flex-direction: column;
-  --time-w: 30px;
+  --time-w: 34px;
 }
 
 .week-head {
@@ -169,7 +176,7 @@ button {
 
 .time-label {
   position: absolute;
-  right: 6px;
+  right: 8px;
   transform: translateY(-50%);
   font-size: 10px;
   color: var(--c-sub);
@@ -205,7 +212,7 @@ button {
   left: 2px;
   right: 2px;
   margin-top: 1px;
-  padding: 3px 5px;
+  padding: 4px 7px 4px 10px;
   overflow: hidden;
   border-radius: var(--block-radius);
   background: var(--block-bg);

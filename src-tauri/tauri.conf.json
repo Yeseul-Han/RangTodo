@@ -22,8 +22,7 @@
         "transparent": true,
         "resizable": true,
         "shadow": true,
-        "alwaysOnBottom": true,
-        "windowEffects": { "effects": ["acrylic"] }
+        "alwaysOnBottom": true
       }
     ],
     "security": {

@@ -93,7 +93,10 @@ src-tauri/
 
 - `tauri.conf.json`의 `alwaysOnBottom`이 창 생성 시 윈도우에서 적용되지 않는다 → `App.tsx`에서 마운트 시 `setAlwaysOnBottom(true)`을 한 번 더 호출한다.
 - `data-tauri-drag-region`은 그 속성이 붙은 요소에만 적용되고 자식에는 적용되지 않는다. 드래그 가능해야 하는 텍스트에도 속성을 붙이거나 `pointer-events: none`을 준다.
-- Glass의 흐림은 CSS `backdrop-filter`가 아니라 윈도우 아크릴 효과(`setEffects`)로 만든다. 웹뷰는 창 바깥(바탕화면)을 흐리게 할 수 없기 때문이다. Paper 테마로 바꿀 때는 `clearEffects()`.
+- 윈도우 아크릴 효과(`setEffects`)는 쓰지 않는다. 창이 포커스를 잃으면 회색 불투명으로 바뀌어서 "클릭 안 할 때 반투명" 요구와 반대가 된다. 투명도는 CSS `--panel-bg`(평소) / `--panel-bg-focus`(클릭해서 쓰는 중)로 만든다.
+- 포커스 감지: Tauri `onFocusChanged`와 웹뷰의 focus/blur 이벤트 둘 다 윈도우에서 믿을 수 없다. `App.tsx`는 네이티브 창 포커스 또는 `document.hasFocus()`를 클릭 때마다, 그리고 300ms마다 확인한다.
+- 고정 안 된 상태에서 클릭하면 바탕화면 층을 벗어나 맨 앞으로 오고(`setAlwaysOnTop(true→false)` 토글이 실제로 앞으로 올리는 방법), 포커스를 잃으면 다시 바탕화면 층으로 내려간다.
+- 테스트할 때 computer-use 클릭은 직후 포커스를 원래 앱으로 돌려놓아서 포커스 관련 동작을 확인할 수 없다. PowerShell `SetForegroundWindow`로 위젯을 앞으로 가져와 확인한다. 겹침 테스트용 창은 직접 만든 창만 쓰고, 사용자의 기존 창(메모장 등)은 절대 옮기거나 닫지 않는다.
 - 현재 바탕화면 층 모드는 Win+D(바탕화면 보기)에 같이 숨겨진다. 완전히 바탕화면에 붙이려면 WorkerW 방식이 필요하다 (로드맵 참고).
 - PowerShell로 스크린샷을 찍을 때 DPI 인식을 켜지 않으면 좌표가 어긋나 잘린다.
 - `<input type="time">`은 OS 언어 설정을 따라 "03:00 PM"처럼 보인다. 값 자체는 항상 "HH:MM" 24시간 형식이다.
