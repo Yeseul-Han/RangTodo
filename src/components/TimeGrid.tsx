@@ -1,16 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Check } from "lucide-react";
 import type { Block, DayIndex, GridSettings } from "../types";
 import { DAY_NAMES, clamp, formatTime, snapTo } from "../lib/time";
 import { layoutDay } from "../lib/layout";
-import type { DisplayBlock } from "../lib/schedule";
+import type { GridItem } from "../lib/tasks";
+
+/** Pointer travel (px) before a press counts as a drag rather than a click. */
+const DRAG_THRESHOLD = 3;
 
 export interface Column {
   day: DayIndex;
   date: Date;
 }
 
-/** Pointer travel (px) before a press counts as a drag rather than a click. */
-const DRAG_THRESHOLD = 3;
+/** Lets the parent map a screen point to a grid position (for dragging tasks in from the list). */
+export interface GridApi {
+  pointAt: (clientX: number, clientY: number) => { day: DayIndex; hour: number } | null;
+}
 
 type DragKind = "move" | "resize-top" | "resize-bottom" | "create";
 
@@ -29,19 +35,23 @@ interface DragState {
 interface Props {
   /** One entry per visible column: 7 for the week view, 1 for the day view */
   columns: Column[];
-  blocks: DisplayBlock[];
+  items: GridItem[];
   /** Show memos inside blocks (day view has room for them) */
   showMemo: boolean;
   grid: GridSettings;
   locked: boolean;
   selectedId: string | null;
-  /** A block being created in the editor, shown before it is saved */
-  pending: Block | null;
+  /** A block shown before it exists: a new one in the editor, or a task being dragged in from the list */
+  ghost: Block | null;
+  apiRef: RefObject<GridApi | null>;
   onSelect: (id: string | null) => void;
   onChange: (block: Block) => void;
   onCreate: (block: Block) => void;
   onEdit: (id: string) => void;
   onMenu: (id: string, x: number, y: number) => void;
+  onToggleDone: (id: string, x: number, y: number) => void;
+  /** A block was dragged off the grid and dropped on the task list */
+  onDropToList: (id: string) => void;
 }
 
 /** Current time as grid hours; after-midnight times map past 24 when the grid extends there. */
@@ -51,11 +61,12 @@ function nowHours(grid: GridSettings, now: Date) {
 }
 
 export function TimeGrid(props: Props) {
-  const { columns, blocks, grid, locked, selectedId, pending, showMemo } = props;
+  const { columns, items, grid, locked, selectedId, ghost, showMemo } = props;
   const n = columns.length;
   const colsRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const [draft, setDraft] = useState<Block | null>(null);
+  const [overList, setOverList] = useState(false);
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -75,6 +86,16 @@ export function TimeGrid(props: Props) {
     const hour = grid.startHour + ((clientY - r.top) / r.height) * span;
     return { day, hour };
   }
+
+  props.apiRef.current = {
+    pointAt(clientX, clientY) {
+      const el = colsRef.current;
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return null;
+      return pointToGrid(clientX, clientY);
+    },
+  };
 
   /** Apply the current pointer position to the drag, returning the updated block. */
   function computeDraft(d: DragState, clientX: number, clientY: number): Block {
@@ -102,11 +123,15 @@ export function TimeGrid(props: Props) {
     }
   }
 
+  const isOverList = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest("[data-task-drop]");
+
   // ---------- pointer handling ----------
 
   function onPointerDown(e: React.PointerEvent) {
-    if (locked || e.button !== 0) return;
     const target = e.target as HTMLElement;
+    // The check circle works even when locked, and never starts a drag.
+    if (target.closest("[data-check]")) return;
+    if (locked || e.button !== 0) return;
     const blockEl = target.closest<HTMLElement>("[data-block-id]");
     const { day, hour } = pointToGrid(e.clientX, e.clientY);
     let kind: DragKind;
@@ -114,13 +139,13 @@ export function TimeGrid(props: Props) {
     let anchor = 0;
 
     if (blockEl) {
-      const block = blocks.find((b) => b.id === blockEl.dataset.blockId);
-      if (!block) return;
+      const item = items.find((b) => b.id === blockEl.dataset.blockId);
+      if (!item) return;
       const handle = target.closest<HTMLElement>("[data-handle]")?.dataset.handle;
       kind = handle === "top" ? "resize-top" : handle === "bottom" ? "resize-bottom" : "move";
-      origin = block;
-      anchor = hour - block.start;
-      props.onSelect(block.id);
+      origin = { id: item.id, day: item.day, start: item.start, end: item.end, title: item.title, color: item.color };
+      anchor = hour - item.start;
+      props.onSelect(item.id);
     } else {
       kind = "create";
       anchor = clamp(Math.floor(hour / grid.snap) * grid.snap, grid.startHour, grid.endHour - grid.snap);
@@ -138,6 +163,7 @@ export function TimeGrid(props: Props) {
     if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < DRAG_THRESHOLD) return;
     d.moved = true;
     setDraft(computeDraft(d, e.clientX, e.clientY));
+    if (d.kind === "move") setOverList(isOverList(e.clientX, e.clientY));
   }
 
   function onPointerUp(e: React.PointerEvent) {
@@ -145,9 +171,14 @@ export function TimeGrid(props: Props) {
     if (!d || d.pointerId !== e.pointerId) return;
     dragRef.current = null;
     colsRef.current?.releasePointerCapture(e.pointerId);
+    setOverList(false);
     if (!d.moved) return;
-    const result = computeDraft(d, e.clientX, e.clientY);
     setDraft(null);
+    if (d.kind === "move" && isOverList(e.clientX, e.clientY)) {
+      props.onDropToList(d.origin.id);
+      return;
+    }
+    const result = computeDraft(d, e.clientX, e.clientY);
     if (d.kind === "create") props.onCreate(result);
     else if (result.day !== d.origin.day || result.start !== d.origin.start || result.end !== d.origin.end) {
       props.onChange(result);
@@ -157,10 +188,16 @@ export function TimeGrid(props: Props) {
   function onPointerCancel() {
     dragRef.current = null;
     setDraft(null);
+    setOverList(false);
+  }
+
+  function onClick(e: React.MouseEvent) {
+    const check = (e.target as HTMLElement).closest<HTMLElement>("[data-check]");
+    if (check) props.onToggleDone(check.dataset.check!, e.clientX, e.clientY);
   }
 
   function onDoubleClick(e: React.MouseEvent) {
-    if (locked) return;
+    if (locked || (e.target as HTMLElement).closest("[data-check]")) return;
     const blockEl = (e.target as HTMLElement).closest<HTMLElement>("[data-block-id]");
     if (blockEl) {
       props.onEdit(blockEl.dataset.blockId!);
@@ -183,20 +220,20 @@ export function TimeGrid(props: Props) {
 
   // ---------- render data ----------
 
-  const shown = useMemo<Block[]>(() => {
-    let list: Block[] = draft ? blocks.map((b) => (b.id === draft.id ? draft : b)) : blocks;
-    if (draft && !blocks.some((b) => b.id === draft.id)) list = [...list, draft];
-    if (pending) list = [...list, pending];
+  type Shown = Block & Partial<Pick<GridItem, "done" | "missed">> & { isGhost?: boolean };
+
+  const shown = useMemo<Shown[]>(() => {
+    let list: Shown[] = draft && !overList ? items.map((b) => (b.id === draft.id ? { ...b, ...draft } : b)) : items;
+    if (draft && !overList && !items.some((b) => b.id === draft.id)) list = [...list, { ...draft, isGhost: true }];
+    if (ghost) list = [...list, { ...ghost, isGhost: true }];
     return list.filter((b) => b.end > grid.startHour && b.start < grid.endHour);
-  }, [blocks, draft, pending, grid.startHour, grid.endHour]);
+  }, [items, draft, overList, ghost, grid.startHour, grid.endHour]);
 
   const slots = useMemo(() => {
     const map = new Map<string, { col: number; cols: number }>();
     for (const c of columns) layoutDay(shown.filter((b) => b.day === c.day)).forEach((v, k) => map.set(k, v));
     return map;
   }, [shown, columns]);
-
-  const sourceOf = useMemo(() => new Map(blocks.map((b) => [b.id, b.source])), [blocks]);
 
   const nh = nowHours(grid, now);
   // Between midnight and the grid end, "today" in the grid is still yesterday's column.
@@ -234,6 +271,7 @@ export function TimeGrid(props: Props) {
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerCancel}
+          onClick={onClick}
           onDoubleClick={onDoubleClick}
           onContextMenu={onContextMenu}
         >
@@ -252,15 +290,20 @@ export function TimeGrid(props: Props) {
                   const slot = slots.get(b.id) ?? { col: 0, cols: 1 };
                   const top = Math.max(b.start, grid.startHour);
                   const bottom = Math.min(b.end, grid.endHour);
-                  const isDraft = b.id === draft?.id || b.id === pending?.id;
-                  const src = sourceOf.get(b.id);
-                  const isOverride = src === "changed" || src === "added";
+                  const cls = [
+                    "block",
+                    b.id === selectedId && "is-selected",
+                    (b.isGhost || b.id === draft?.id) && "is-draft",
+                    b.done && "is-done",
+                    b.missed && "is-missed",
+                  ]
+                    .filter(Boolean)
+                    .join(" ");
                   return (
                     <div
                       key={b.id}
-                      data-block-id={b.id}
-                      className={`block ${b.id === selectedId ? "is-selected" : ""} ${isDraft ? "is-draft" : ""} ${isOverride ? "is-override" : ""}`}
-                      title={isOverride ? "이 주만 바뀐 일정" : undefined}
+                      data-block-id={b.isGhost ? undefined : b.id}
+                      className={cls}
                       style={{
                         top: pct(top),
                         height: `calc(${((bottom - top) / span) * 100}% - 2px)`,
@@ -269,12 +312,21 @@ export function TimeGrid(props: Props) {
                         ["--bc" as string]: `var(--b${b.color})`,
                       }}
                     >
-                      <div className="block-title">{b.title || "새 일정"}</div>
+                      <div className="block-title">{b.title || "새 할일"}</div>
                       <div className="block-time">
                         {formatTime(b.start)} – {formatTime(b.end)}
                       </div>
                       {showMemo && b.memo && <div className="block-memo">{b.memo}</div>}
-                      {!locked && (
+                      {!b.isGhost && (
+                        <button
+                          className={`check ${b.done ? "is-on" : ""}`}
+                          data-check={b.id}
+                          aria-label={b.done ? "완료 취소" : "완료"}
+                        >
+                          <Check size={10} strokeWidth={3.5} />
+                        </button>
+                      )}
+                      {!locked && !b.isGhost && (
                         <>
                           <div className="handle handle-top" data-handle="top" />
                           <div className="handle handle-bottom" data-handle="bottom" />

@@ -1,15 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Block, GridSettings } from "../types";
-import type { Schedule } from "./schedule";
+import type { Block, GridSettings, Task } from "../types";
+import { weekKey } from "./tasks";
 
 export type ViewMode = "week" | "day";
 
-/** A named copy of the repeating weekly timetable. */
-export interface WeekSlot {
+/** A named set of weekly routines (e.g. 학기 중, 방학). */
+export interface RoutineSlot {
   id: string;
   name: string;
-  base: Block[];
+  tasks: Task[];
   savedAt: number;
+}
+
+export interface PanelState {
+  open: boolean;
+  width: number;
 }
 
 /**
@@ -17,21 +22,51 @@ export interface WeekSlot {
  * Bump `version` on breaking changes and add a step to migrate().
  */
 export interface SavedState {
-  version: 2;
-  schedule: Schedule;
-  slots: WeekSlot[];
+  version: 3;
+  tasks: Task[];
+  slots: RoutineSlot[];
   grid: GridSettings;
   themeId: string;
   locked: boolean;
   pinned: boolean;
   view: ViewMode;
+  panel: PanelState;
 }
 
-/** v1 (2026-12-07): a single `blocks` array, which becomes the repeating base. */
-function migrate(data: Record<string, unknown>): Partial<SavedState> {
+const routineFrom = (b: Block): Task => ({
+  id: b.id,
+  title: b.title,
+  memo: b.memo,
+  color: b.color,
+  repeat: true,
+  slot: { day: b.day, start: b.start, end: b.end },
+});
+
+/**
+ * v1 (2026-12-07): `blocks` = one weekly timetable.
+ * v2 (2026-12-07): `schedule` = repeating `base` + per-week overrides; `slots[].base`.
+ * v3 (2026-12-07): to-do model. Old timetable blocks become weekly routines; blocks added to the
+ *                  current week only become one-offs for this week; other overrides are dropped.
+ */
+function migrate(raw: Record<string, unknown>): Partial<SavedState> {
+  let data = raw as Record<string, any>;
   if (data.version === 1 || (data.version === undefined && Array.isArray(data.blocks))) {
     const { blocks, ...rest } = data;
-    return { ...(rest as Partial<SavedState>), version: 2, schedule: { base: blocks as Block[], weeks: {} } };
+    data = { ...rest, version: 2, schedule: { base: blocks, weeks: {} } };
+  }
+  if (data.version === 2) {
+    const { schedule, slots, ...rest } = data;
+    const key = weekKey(new Date());
+    const tasks: Task[] = (schedule?.base ?? []).map(routineFrom);
+    for (const b of (schedule?.weeks?.[key]?.added ?? []) as Block[]) {
+      tasks.push({ ...routineFrom(b), repeat: false, week: key });
+    }
+    data = {
+      ...rest,
+      version: 3,
+      tasks,
+      slots: (slots ?? []).map((s: any) => ({ id: s.id, name: s.name, savedAt: s.savedAt, tasks: s.base.map(routineFrom) })),
+    };
   }
   return data as Partial<SavedState>;
 }

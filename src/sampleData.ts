@@ -1,13 +1,12 @@
-import type { Block } from "./types";
+import type { Task } from "./types";
 
-export const SAMPLE_BLOCKS: Block[] = [
-  { id: "b1", day: 0, start: 9, end: 10.5, title: "자료구조", color: 0 },
-  { id: "b2", day: 2, start: 9, end: 10.5, title: "자료구조", color: 0 },
-  { id: "b3", day: 1, start: 10, end: 12, title: "디자인 스튜디오", color: 1 },
-  { id: "b4", day: 3, start: 10, end: 12, title: "디자인 스튜디오", color: 1 },
-  { id: "b5", day: 4, start: 13, end: 15, title: "스터디", color: 2 },
-  { id: "b6", day: 0, start: 19, end: 20.5, title: "헬스", color: 3 },
-  { id: "b7", day: 2, start: 20, end: 23, title: "프로젝트 작업", color: 2 },
-  { id: "b8", day: 5, start: 11, end: 12.5, title: "브런치 약속", color: 3 },
-  { id: "b9", day: 6, start: 23, end: 25, title: "독서", color: 1 },
+/** First-run content: a few routines on the grid and a couple of unplanned to-dos. */
+export const SAMPLE_TASKS: Task[] = [
+  { id: "s1", title: "운동", color: 3, repeat: true, slot: { day: 0, start: 19, end: 20 } },
+  { id: "s2", title: "운동", color: 3, repeat: true, slot: { day: 3, start: 19, end: 20 } },
+  { id: "s3", title: "영어 공부", color: 1, repeat: true, slot: { day: 1, start: 9, end: 10 } },
+  { id: "s4", title: "영어 공부", color: 1, repeat: true, slot: { day: 4, start: 9, end: 10 } },
+  { id: "s5", title: "주간 정리", color: 2, repeat: true, slot: { day: 6, start: 21, end: 22 } },
+  { id: "s6", title: "빨래하기", color: 0, repeat: false },
+  { id: "s7", title: "책 반납", color: 0, repeat: false },
 ];

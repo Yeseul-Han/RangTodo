@@ -1,6 +1,6 @@
 # TimeTable — 데스크탑 시간표 위젯
 
-윈도우 바탕화면에 띄워두는, 꾸밀 수 있는 주간 시간표 위젯. 대학 시간표처럼 블록을 끌어서 추가·이동·늘이고, 잠금으로 확정하고, 색 팔레트와 이미지 스티커로 꾸민다.
+윈도우 바탕화면에 띄워두는, 꾸밀 수 있는 **주간 루틴 + 할일** 위젯. 할일을 목록에 적고 주간 시간표 칸으로 끌어다 놓고, 하면 체크한다. 대학 시간표처럼 블록을 끌어서 추가·이동·늘이고, 잠금으로 확정하고, 색 팔레트와 이미지 스티커로 꾸민다. 캘린더(특정 날짜 일정·예외)는 만들지 않는다.
 
 **세션 시작 시 반드시 읽을 것**
 - [docs/ROADMAP.md](docs/ROADMAP.md) — 진행 상황 체크리스트. 어디까지 했고 다음에 뭘 할지
@@ -42,33 +42,39 @@ npm run tauri build    # 설치 파일(.exe/.msi) 생성
 - 스크린샷만 필요하면: PowerShell + System.Drawing, `SetProcessDPIAware` 호출 후 창 제목 "TimeTable"로 찾기.
 - 드래그 같은 상호작용 테스트는 computer-use 도구로 한다. `request_access`에 앱 이름 `timetable.exe`를 넘겨야 한다 ("TimeTable"은 못 찾음). 위젯이 4K 모니터에서 작게 보이므로 `zoom`으로 확대해서 좌표를 계산한다. 드래그는 `left_mouse_down` → `mouse_move` 여러 번 → `left_mouse_up`.
 - 개발 모드에서 위젯을 클릭하고 F5를 누르면 페이지가 새로고침되어 저장본 불러오기를 확인할 수 있다.
+- 화면만 빠르게 보려면 내장 브라우저로 `http://localhost:1420`을 연다. `src/devStub.ts`가 개발 모드에서 Tauri API를 가짜로 채워서 일반 브라우저에서도 렌더링된다 (저장은 안 됨, 예시 데이터로 시작). 창 크기는 980x600으로 맞춘다.
+- 포커스 동작 스크린샷은 `SetForegroundWindow`로 위젯을 앞으로 가져온 뒤 찍는다.
 
 ## 구조
 
 ```
 src/
-  App.tsx                 앱 상태의 중심: 시간표(실행 취소 기록 포함), 보관함, 테마, 고정, 잠금, 보기(주/하루),
-                          보고 있는 날짜(cursor), 수정 범위(scope), 저장, 단축키, 편집 창·메뉴·패널 열기.
-                          상단 바(이동·도구)와 하단 바(수정 범위·잠금)도 여기
-  App.css                 모든 스타일. 테마 레이어 → 기본 → 위젯 틀 → 그리드 → 편집 상호작용 → 대화상자 → 메뉴
-  types.ts                Block, Theme, Palette, GridSettings 타입
+  main.tsx                진입점. devStub을 가장 먼저 import
+  devStub.ts              개발 모드 + 일반 브라우저일 때만 Tauri API 가짜 객체를 채움
+  App.tsx                 앱 상태의 중심: 할일(실행 취소 기록 포함), 루틴 보관함, 테마, 고정, 잠금, 보기(주/하루),
+                          오늘 날짜(자정 넘김 처리), 저장, 단축키, 포커스·앞으로 올리기, 체크 반짝임,
+                          목록→그리드 끌어놓기, 편집 창·메뉴·패널 열기. 상단 바와 하단 바도 여기
+  App.css                 모든 스타일. 테마 레이어 → 기본 → 위젯 틀 → 그리드 → 편집 상호작용 → 할일 패널 → 대화상자 → 메뉴 → 반짝임
+  types.ts                Task, Slot, Block, Theme, Palette, GridSettings 타입
   themes.ts               내장 테마 목록과 applyTheme()
-  sampleData.ts           첫 실행 때만 쓰는 예시 블록
+  sampleData.ts           첫 실행 때만 쓰는 예시 할일
   components/
     TimeGrid.tsx          시간 그리드 (columns 7개 = 주간, 1개 = 하루) + 포인터 상호작용
-                          (드래그 생성·이동·위아래 리사이즈, 더블클릭, 우클릭)
-    BlockEditor.tsx       블록 편집 대화상자 (제목, 요일, 시간, 색, 메모)
-    BlockMenu.tsx         블록 우클릭 메뉴 (편집, 복제, 색, 되돌리기, 이 주만 빼기, 삭제)
-    SlotPanel.tsx         주간 시간표 보관함 패널
+                          (드래그 생성·이동·위아래 리사이즈, 더블클릭, 우클릭, 체크 버튼, 목록으로 끌어내기)
+    TaskPanel.tsx         오른쪽 할일 목록 (지난 일/오늘/이번 주/언젠가/완료 묶음, 추가, 체크, 지우기, 접기, 너비 조절)
+    Sparkles.tsx          체크 반짝임 효과 (useSparkles + SparkleLayer). 오늘 다 끝내면 큰 효과
+    BlockEditor.tsx       할일 편집 대화상자 (제목, 요일·시간(칸에 있을 때만), 색, 매주 반복, 메모)
+    BlockMenu.tsx         블록 우클릭 메뉴 (편집, 복제, 매주 반복 켜기/끄기, 색, 시간표에서 빼기, 삭제)
+    SlotPanel.tsx         루틴 보관함 패널 (반복 할일 묶음 저장·불러오기)
   hooks/
     useHistory.ts         실행 취소/다시 실행이 되는 상태
   lib/
     time.ts               시간 계산·표시 (formatTime, parseTime, snapTo, mondayOf, DAY_NAMES)
     layout.ts             겹치는 블록 나란히 배치 계산
-    schedule.ts           시간표 모델: 매주 시간표(base) + 주별 변경(weeks). 모든 수정은 여기 순수 함수로
-    storage.ts            저장 형식(SavedState v2), v1 변환, Rust 저장 명령 호출
+    tasks.ts              할일 모델. 이번 주 상태(체크, 놓임, 지난 일)는 저장하지 않고 계산한다. 모든 수정은 여기 순수 함수로
+    storage.ts            저장 형식(SavedState v3), v1·v2 변환, Rust 저장 명령 호출
 src-tauri/
-  tauri.conf.json         창 설정 (테두리 없음, 투명, 아크릴, alwaysOnBottom)
+  tauri.conf.json         창 설정 (테두리 없음, 투명, alwaysOnBottom, 980x600)
   capabilities/default.json  프론트에서 쓰는 창 API 권한 목록
   src/lib.rs              Tauri 진입점 + load_state / save_state 명령
                           (%APPDATA%\com.timetable.widget\state.json, 임시 파일에 쓰고 교체, 직전 저장본은 state.backup.json)
@@ -82,12 +88,15 @@ src-tauri/
   - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입에 이름을 추가하고 `App.css`에 `:root[data-style="..."]` 블록 하나를 추가하면 되도록 유지한다.
 - **시간 표현**: 자정부터의 시간(소수). `9.5` = 09:30. 자정을 넘기면 24 이상으로 이어간다 (`25` = 다음 날 01:00). 표시할 때는 `formatTime()`을 쓴다.
 - **요일**: `0` = 월요일 … `6` = 일요일.
-- **시간표 수정은 반드시 `lib/schedule.ts` 함수로** 한다 (`updateBlock`, `createBlock`, `deleteBlock`, `skipThisWeek`, `revertBlock` …). 화면의 블록은 `DisplayBlock`(source: base / changed / added)이고, 수정 범위(`EditScope`: all / week)에 따라 매주 시간표 또는 그 주의 변경으로 들어간다. App에서 `schedule.base`를 직접 바꾸지 않는다.
+- **할일 수정은 반드시 `lib/tasks.ts` 함수로** 한다 (`addTask`, `placeTask`, `unplaceTask`, `toggleDone`, `updateTask`, `deleteTask`, `clearDone`, `duplicateTask`).
+  - `Task.repeat = true`(루틴): `slot`이 있으면 매주 그 칸에 나온다. 체크는 `doneWeek === 이번 주`일 때만이라 월요일이 되면 자동으로 풀린다.
+  - `repeat = false`(한 번): `slot` + `week`가 이번 주일 때만 칸에 나온다. 체크하면 다음 주에도 완료로 남아 "지우기" 전까지 목록에 있다. 지난 주에 놓였던 안 한 일은 칸에서 빠지고 목록 "지난 일"로 간다.
+  - 주가 바뀔 때 데이터를 고치는 작업(rollover)은 없다. 전부 `weekKey`와 오늘 요일로 계산한다 (`isDone`, `isPlaced`, `gridItems`, `groupTasks`).
 - 주는 월요일 날짜 문자열 `weekKey()` ("2026-12-07")로 구분한다.
 - 블록 위치는 그리드 높이 대비 **퍼센트**로 계산해서 창 크기가 바뀌어도 맞게 늘어나게 한다.
 - 새 창 API를 쓰면 `src-tauri/capabilities/default.json`에 권한을 추가해야 한다 (안 하면 조용히 실패한다).
 - UI 문구는 한국어. 짧고 담백하게.
-- 잠금 상태(`locked`)일 때는 블록과 스티커의 모든 편집 상호작용을 막아야 한다. 새 편집 기능을 만들 때 항상 잠금 상태를 확인한다.
+- 잠금 상태(`locked`)일 때는 블록과 스티커의 모든 편집 상호작용을 막아야 한다. 새 편집 기능을 만들 때 항상 잠금 상태를 확인한다. **예외: 체크(완료 표시)는 잠금 중에도 된다** (잠가두고 쓰는 게 기본 사용법이라서).
 
 ## 알려진 함정
 

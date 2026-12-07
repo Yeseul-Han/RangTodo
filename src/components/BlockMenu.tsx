@@ -1,25 +1,23 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CalendarX, Copy, Pencil, RotateCcw, Trash2 } from "lucide-react";
-import type { BlockSource } from "../lib/schedule";
+import { CalendarMinus, Copy, Pencil, Repeat, Trash2 } from "lucide-react";
 
 interface Props {
   x: number;
   y: number;
   color: number;
-  source: BlockSource;
-  deleteLabel: string;
+  repeat: boolean;
   onEdit: () => void;
   onDuplicate: () => void;
   onColor: (color: number) => void;
+  onToggleRepeat: () => void;
+  onUnplace: () => void;
   onDelete: () => void;
-  onSkipWeek: () => void;
-  onRevert: () => void;
   onClose: () => void;
 }
 
-/** Right-click menu for a block. Positioned at the cursor, nudged to stay inside the window. */
+/** Right-click menu for a block on the grid. Positioned at the cursor, nudged to stay inside the window. */
 export function BlockMenu(props: Props) {
-  const { x, y, color, source, deleteLabel, onEdit, onDuplicate, onColor, onDelete, onSkipWeek, onRevert, onClose } = props;
+  const { x, y, color, repeat, onClose } = props;
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
 
@@ -48,11 +46,14 @@ export function BlockMenu(props: Props) {
 
   return (
     <div ref={ref} className="menu" style={pos}>
-      <button className="menu-item" onClick={onEdit}>
+      <button className="menu-item" onClick={props.onEdit}>
         <Pencil size={14} /> 편집
       </button>
-      <button className="menu-item" onClick={onDuplicate}>
+      <button className="menu-item" onClick={props.onDuplicate}>
         <Copy size={14} /> 복제
+      </button>
+      <button className={`menu-item ${repeat ? "is-on" : ""}`} onClick={props.onToggleRepeat}>
+        <Repeat size={14} /> 매주 반복 {repeat ? "끄기" : "켜기"}
       </button>
       <div className="menu-swatches">
         {[0, 1, 2, 3].map((i) => (
@@ -60,24 +61,17 @@ export function BlockMenu(props: Props) {
             key={i}
             className={`swatch swatch-sm ${color === i ? "is-on" : ""}`}
             style={{ background: `var(--b${i})` }}
-            onClick={() => onColor(i)}
+            onClick={() => props.onColor(i)}
             aria-label={`색 ${i + 1}`}
           />
         ))}
       </div>
       <div className="menu-sep" />
-      {source === "changed" && (
-        <button className="menu-item" onClick={onRevert}>
-          <RotateCcw size={14} /> 기본으로 되돌리기
-        </button>
-      )}
-      {source !== "added" && (
-        <button className="menu-item" onClick={onSkipWeek}>
-          <CalendarX size={14} /> 이 주만 빼기
-        </button>
-      )}
-      <button className="menu-item menu-danger" onClick={onDelete}>
-        <Trash2 size={14} /> {deleteLabel}
+      <button className="menu-item" onClick={props.onUnplace}>
+        <CalendarMinus size={14} /> 시간표에서 빼기
+      </button>
+      <button className="menu-item menu-danger" onClick={props.onDelete}>
+        <Trash2 size={14} /> 삭제
       </button>
     </div>
   );

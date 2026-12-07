@@ -1,26 +1,28 @@
 import { useEffect, useRef, useState } from "react";
-import type { Block, DayIndex, GridSettings } from "../types";
+import { Repeat } from "lucide-react";
+import type { DayIndex, GridSettings, Task } from "../types";
 import { DAY_NAMES, formatTime, parseTime } from "../lib/time";
 
 interface Props {
-  block: Block;
+  task: Task;
   isNew: boolean;
   grid: GridSettings;
-  /** Where the change applies, e.g. "매주 반복돼요" */
-  note: string;
-  deleteLabel: string;
-  onSave: (block: Block) => void;
+  onSave: (task: Task) => void;
   onDelete: (id: string) => void;
+  /** Take it off the grid (it stays in the list) */
+  onUnplace: (id: string) => void;
   onClose: () => void;
 }
 
-export function BlockEditor({ block, isNew, grid, note, deleteLabel, onSave, onDelete, onClose }: Props) {
-  const [title, setTitle] = useState(block.title);
-  const [memo, setMemo] = useState(block.memo ?? "");
-  const [day, setDay] = useState<DayIndex>(block.day);
-  const [start, setStart] = useState(formatTime(block.start));
-  const [end, setEnd] = useState(formatTime(block.end));
-  const [color, setColor] = useState(block.color);
+/** Edit dialog for a task. Time fields appear only for tasks placed on the grid. */
+export function BlockEditor({ task, isNew, grid, onSave, onDelete, onUnplace, onClose }: Props) {
+  const [title, setTitle] = useState(task.title);
+  const [memo, setMemo] = useState(task.memo ?? "");
+  const [repeat, setRepeat] = useState(task.repeat);
+  const [day, setDay] = useState<DayIndex>(task.slot?.day ?? 0);
+  const [start, setStart] = useState(task.slot ? formatTime(task.slot.start) : "");
+  const [end, setEnd] = useState(task.slot ? formatTime(task.slot.end) : "");
+  const [color, setColor] = useState(task.color);
   const [error, setError] = useState("");
   const titleRef = useRef<HTMLInputElement>(null);
 
@@ -30,12 +32,16 @@ export function BlockEditor({ block, isNew, grid, note, deleteLabel, onSave, onD
   }, []);
 
   function save() {
-    const s = parseTime(start, grid);
-    let e = parseTime(end, grid);
-    if (s === null || e === null) return setError("시간을 확인해 주세요.");
-    if (e <= s) e += 24; // e.g. 23:00 – 01:00 crosses midnight
-    if (e - s > 24) return setError("일정은 24시간을 넘을 수 없어요.");
-    onSave({ ...block, title: title.trim(), memo: memo.trim() || undefined, day, start: s, end: e, color });
+    const next: Task = { ...task, title: title.trim(), memo: memo.trim() || undefined, repeat, color };
+    if (task.slot) {
+      const s = parseTime(start, grid);
+      let e = parseTime(end, grid);
+      if (s === null || e === null) return setError("시간을 확인해 주세요.");
+      if (e <= s) e += 24; // e.g. 23:00 – 01:00 crosses midnight
+      if (e - s > 24) return setError("24시간을 넘을 수 없어요.");
+      next.slot = { day, start: s, end: e };
+    }
+    onSave(next);
   }
 
   function onKeyDown(ev: React.KeyboardEvent) {
@@ -51,47 +57,60 @@ export function BlockEditor({ block, isNew, grid, note, deleteLabel, onSave, onD
         <input
           ref={titleRef}
           className="field field-title"
-          placeholder="일정 이름"
+          placeholder="할일 이름"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />
 
-        <div className="row">
-          <select className="field" value={day} onChange={(e) => setDay(Number(e.target.value) as DayIndex)}>
-            {DAY_NAMES.map((n, i) => (
-              <option key={n} value={i}>
-                {n}요일
-              </option>
-            ))}
-          </select>
-          <input
-            className="field"
-            type="time"
-            step={grid.snap * 3600}
-            value={start}
-            onChange={(e) => (setStart(e.target.value), setError(""))}
-          />
-          <span className="dash">–</span>
-          <input
-            className="field"
-            type="time"
-            step={grid.snap * 3600}
-            value={end}
-            onChange={(e) => (setEnd(e.target.value), setError(""))}
-          />
-        </div>
-        {error && <div className="error">{error}</div>}
+        {task.slot && (
+          <>
+            <div className="row">
+              <select className="field" value={day} onChange={(e) => setDay(Number(e.target.value) as DayIndex)}>
+                {DAY_NAMES.map((n, i) => (
+                  <option key={n} value={i}>
+                    {n}요일
+                  </option>
+                ))}
+              </select>
+              <input
+                className="field"
+                type="time"
+                step={grid.snap * 3600}
+                value={start}
+                onChange={(e) => (setStart(e.target.value), setError(""))}
+              />
+              <span className="dash">–</span>
+              <input
+                className="field"
+                type="time"
+                step={grid.snap * 3600}
+                value={end}
+                onChange={(e) => (setEnd(e.target.value), setError(""))}
+              />
+            </div>
+            {error && <div className="error">{error}</div>}
+          </>
+        )}
 
-        <div className="swatches">
-          {[0, 1, 2, 3].map((i) => (
-            <button
-              key={i}
-              className={`swatch ${color === i ? "is-on" : ""}`}
-              style={{ background: `var(--b${i})` }}
-              onClick={() => setColor(i)}
-              aria-label={`색 ${i + 1}`}
-            />
-          ))}
+        <div className="row row-between">
+          <div className="swatches">
+            {[0, 1, 2, 3].map((i) => (
+              <button
+                key={i}
+                className={`swatch ${color === i ? "is-on" : ""}`}
+                style={{ background: `var(--b${i})` }}
+                onClick={() => setColor(i)}
+                aria-label={`색 ${i + 1}`}
+              />
+            ))}
+          </div>
+          <button
+            className={`toggle ${repeat ? "is-on" : ""}`}
+            onClick={() => setRepeat((r) => !r)}
+            title="켜면 매주 이 자리에 남고, 체크는 매주 월요일에 풀려요"
+          >
+            <Repeat size={13} /> 매주 반복
+          </button>
         </div>
 
         <textarea
@@ -104,12 +123,16 @@ export function BlockEditor({ block, isNew, grid, note, deleteLabel, onSave, onD
 
         <div className="actions">
           {!isNew && (
-            <button className="btn btn-danger" onClick={() => onDelete(block.id)}>
-              {deleteLabel}
+            <button className="btn btn-danger" onClick={() => onDelete(task.id)}>
+              삭제
+            </button>
+          )}
+          {!isNew && task.slot && (
+            <button className="btn btn-ghost" onClick={() => onUnplace(task.id)} title="할일 목록에는 남아요">
+              시간표에서 빼기
             </button>
           )}
           <span className="spacer" />
-          <span className="note">{note}</span>
           <button className="btn" onClick={onClose}>
             취소
           </button>

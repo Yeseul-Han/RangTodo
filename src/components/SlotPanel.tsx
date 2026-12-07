@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Save, Trash2 } from "lucide-react";
-import type { WeekSlot } from "../lib/storage";
+import type { RoutineSlot } from "../lib/storage";
 
 interface Props {
-  slots: WeekSlot[];
+  slots: RoutineSlot[];
   onSaveNew: (name: string) => void;
   onOverwrite: (id: string) => void;
   onLoad: (id: string) => void;
@@ -16,7 +16,7 @@ function formatDate(ms: number) {
   return `${d.getMonth() + 1}.${d.getDate()}`;
 }
 
-/** Saved copies of the repeating weekly timetable (e.g. 학기 중, 방학, 시험기간). */
+/** Saved sets of weekly routines (e.g. 학기 중, 방학, 시험기간). */
 export function SlotPanel({ slots, onSaveNew, onOverwrite, onLoad, onDelete, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
@@ -50,7 +50,7 @@ export function SlotPanel({ slots, onSaveNew, onOverwrite, onLoad, onDelete, onC
       setNotice(`"${slot?.name}" 불러옴 · Ctrl+Z로 되돌릴 수 있어요`);
     } else if (action === "overwrite") {
       onOverwrite(id);
-      setNotice(`"${slot?.name}"에 지금 시간표를 저장했어요`);
+      setNotice(`"${slot?.name}"에 지금 루틴을 저장했어요`);
     } else {
       onDelete(id);
       setNotice("");
@@ -70,23 +70,23 @@ export function SlotPanel({ slots, onSaveNew, onOverwrite, onLoad, onDelete, onC
 
   return (
     <div ref={ref} className="panel" onKeyDown={(e) => e.stopPropagation()}>
-      <div className="panel-title">주간 시간표 보관함</div>
-      <div className="panel-sub">매주 반복되는 시간표를 이름 붙여 저장해 두고 바꿔 쓸 수 있어요.</div>
+      <div className="panel-title">루틴 보관함</div>
+      <div className="panel-sub">매주 반복 할일들을 이름 붙여 저장해 두고 바꿔 쓸 수 있어요. 일회성 할일은 그대로 둬요.</div>
 
-      {slots.length === 0 && <div className="panel-empty">저장된 시간표가 없어요.</div>}
+      {slots.length === 0 && <div className="panel-empty">저장된 루틴이 없어요.</div>}
       <div className="slot-list">
         {slots.map((s) => (
           <div key={s.id} className="slot">
             <div className="slot-info">
               <div className="slot-name">{s.name}</div>
               <div className="slot-meta">
-                {formatDate(s.savedAt)} · 일정 {s.base.length}개
+                {formatDate(s.savedAt)} · 루틴 {s.tasks.length}개
               </div>
             </div>
-            <button className="chip" onClick={() => act(s.id, "load")} title="이 시간표로 바꾸기">
+            <button className="chip" onClick={() => act(s.id, "load")} title="지금 루틴을 이걸로 바꾸기">
               <Download size={13} /> {label(s.id, "load", "불러오기")}
             </button>
-            <button className="chip" onClick={() => act(s.id, "overwrite")} title="지금 시간표로 덮어쓰기">
+            <button className="chip" onClick={() => act(s.id, "overwrite")} title="지금 루틴으로 덮어쓰기">
               <Save size={13} /> {label(s.id, "overwrite", "덮어쓰기")}
             </button>
             <button className="chip chip-danger" onClick={() => act(s.id, "delete")} title="삭제">
@@ -105,7 +105,7 @@ export function SlotPanel({ slots, onSaveNew, onOverwrite, onLoad, onDelete, onC
           onKeyDown={(e) => e.key === "Enter" && saveNew()}
         />
         <button className="btn btn-primary" onClick={saveNew}>
-          지금 시간표 저장
+          지금 루틴 저장
         </button>
       </div>
       {notice && <div className="panel-notice">{notice}</div>}

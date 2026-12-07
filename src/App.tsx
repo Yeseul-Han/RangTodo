@@ -15,23 +15,27 @@ import {
   X,
 } from "lucide-react";
 import { THEMES, applyTheme } from "./themes";
-import { SAMPLE_BLOCKS } from "./sampleData";
-import { TimeGrid, type Column } from "./components/TimeGrid";
+import { SAMPLE_TASKS } from "./sampleData";
+import { TimeGrid, type Column, type GridApi } from "./components/TimeGrid";
+import { TaskPanel } from "./components/TaskPanel";
 import { BlockEditor } from "./components/BlockEditor";
 import { BlockMenu } from "./components/BlockMenu";
 import { SlotPanel } from "./components/SlotPanel";
+import { SparkleLayer, useSparkles } from "./components/Sparkles";
 import { useHistory } from "./hooks/useHistory";
-import { loadState, saveState, type ViewMode, type WeekSlot } from "./lib/storage";
-import * as S from "./lib/schedule";
-import { DAY_NAMES, mondayOf } from "./lib/time";
-import type { Block, DayIndex, GridSettings } from "./types";
+import { loadState, saveState, type PanelState, type RoutineSlot, type ViewMode } from "./lib/storage";
+import * as T from "./lib/tasks";
+import { DAY_NAMES, clamp, mondayOf } from "./lib/time";
+import type { Block, DayIndex, GridSettings, Task } from "./types";
 import "./App.css";
 
 const appWindow = getCurrentWindow();
 
 const DEFAULT_GRID: GridSettings = { startHour: 9, endHour: 26, snap: 0.5 };
+const DEFAULT_PANEL: PanelState = { open: true, width: 230 };
 const SAVE_DELAY_MS = 400;
 const DAY_MS = 86_400_000;
+const DRAG_THRESHOLD = 4;
 
 /** The calendar day the grid treats as today: before the grid starts, after-midnight hours belong to yesterday. */
 function gridToday(grid: GridSettings) {
@@ -42,7 +46,6 @@ function gridToday(grid: GridSettings) {
   return now;
 }
 
-const dayDiff = (a: Date, b: Date) => Math.round((a.getTime() - b.getTime()) / DAY_MS);
 const md = (d: Date) => `${d.getMonth() + 1}.${d.getDate()}`;
 
 async function applyPin(pinned: boolean) {
@@ -55,43 +58,69 @@ async function applyPin(pinned: boolean) {
   }
 }
 
+interface ListDrag {
+  id: string;
+  pointerId: number;
+  x0: number;
+  y0: number;
+  started: boolean;
+  x: number;
+  y: number;
+  ghost: Block | null;
+}
+
 export default function App() {
-  const history = useHistory<S.Schedule>(S.EMPTY_SCHEDULE);
-  const schedule = history.value;
-  const [slots, setSlots] = useState<WeekSlot[]>([]);
+  const history = useHistory<Task[]>([]);
+  const tasks = history.value;
+  const [slots, setSlots] = useState<RoutineSlot[]>([]);
   const [grid, setGrid] = useState<GridSettings>(DEFAULT_GRID);
   const [themeId, setThemeId] = useState(THEMES[0].id);
   const [pinned, setPinned] = useState(false);
   const [locked, setLocked] = useState(false);
   const [view, setView] = useState<ViewMode>("week");
+  const [panel, setPanel] = useState<PanelState>(DEFAULT_PANEL);
   const [loaded, setLoaded] = useState(false);
 
-  /** Any date in the viewed week (week view) or the viewed day (day view) */
-  const [cursor, setCursor] = useState(() => gridToday(DEFAULT_GRID));
-  const [scope, setScope] = useState<S.EditScope>("all");
+  const [today, setToday] = useState(() => gridToday(DEFAULT_GRID));
+  const todayIdx = ((today.getDay() + 6) % 7) as DayIndex;
+  const key = T.weekKey(today);
+  const [dayIdx, setDayIdx] = useState<DayIndex>(todayIdx);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ block: Block; isNew: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ task: Task; isNew: boolean } | null>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [slotsOpen, setSlotsOpen] = useState(false);
+  const [listDrag, setListDrag] = useState<ListDrag | null>(null);
+  const gridApi = useRef<GridApi | null>(null);
+  const { bursts, spawn } = useSparkles();
 
   const theme = THEMES.find((t) => t.id === themeId) ?? THEMES[0];
-  const key = S.weekKey(cursor);
-  const weekBlocks = useMemo(() => S.resolveWeek(schedule, key), [schedule, key]);
-  const changeCount = S.weekChangeCount(schedule, key);
+  const items = useMemo(() => T.gridItems(tasks, key, todayIdx), [tasks, key, todayIdx]);
+
+  // Roll over to a new day / week while the app stays open.
+  useEffect(() => {
+    const t = setInterval(() => {
+      const d = gridToday(grid);
+      setToday((cur) => (cur.getTime() === d.getTime() ? cur : d));
+    }, 60_000);
+    return () => clearInterval(t);
+  }, [grid]);
 
   // ---------- load / save ----------
 
   useEffect(() => {
     loadState().then((s) => {
-      history.reset(s?.schedule?.base ? s.schedule : { base: SAMPLE_BLOCKS, weeks: {} });
+      history.reset(Array.isArray(s?.tasks) ? s.tasks : SAMPLE_TASKS);
       if (Array.isArray(s?.slots)) setSlots(s.slots);
       const g = s?.grid ? { ...DEFAULT_GRID, ...s.grid } : DEFAULT_GRID;
       setGrid(g);
-      setCursor(gridToday(g));
+      const t = gridToday(g);
+      setToday(t);
+      setDayIdx(((t.getDay() + 6) % 7) as DayIndex);
       if (s?.themeId) setThemeId(s.themeId);
       if (s?.locked) setLocked(true);
       if (s?.view === "day") setView("day");
+      if (s?.panel) setPanel({ ...DEFAULT_PANEL, ...s.panel });
       setPinned(!!s?.pinned);
       // The config's alwaysOnBottom is not reliably applied at window creation on Windows.
       applyPin(!!s?.pinned);
@@ -103,11 +132,11 @@ export default function App() {
   useEffect(() => {
     if (!loaded) return;
     const t = setTimeout(
-      () => saveState({ version: 2, schedule, slots, grid, themeId, locked, pinned, view }),
+      () => saveState({ version: 3, tasks, slots, grid, themeId, locked, pinned, view, panel }),
       SAVE_DELAY_MS,
     );
     return () => clearTimeout(t);
-  }, [loaded, schedule, slots, grid, themeId, locked, pinned, view]);
+  }, [loaded, tasks, slots, grid, themeId, locked, pinned, view, panel]);
 
   // ---------- theme ----------
 
@@ -162,87 +191,128 @@ export default function App() {
     };
   }, []);
 
-  // ---------- navigation ----------
+  // ---------- view ----------
 
-  const today = gridToday(grid);
-  const monday = mondayOf(cursor);
+  const monday = mondayOf(today);
   const columns: Column[] = useMemo(() => {
-    if (view === "day") return [{ day: ((cursor.getDay() + 6) % 7) as DayIndex, date: cursor }];
-    return DAY_NAMES.map((_, i) => ({ day: i as DayIndex, date: new Date(monday.getTime() + i * DAY_MS) }));
+    const all = DAY_NAMES.map((_, i) => ({ day: i as DayIndex, date: new Date(monday.getTime() + i * DAY_MS) }));
+    return view === "day" ? [all[dayIdx]] : all;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, cursor.getTime()]);
-
-  function move(dir: -1 | 1) {
-    const d = new Date(cursor);
-    d.setDate(d.getDate() + dir * (view === "week" ? 7 : 1));
-    setCursor(d);
-    setSelectedId(null);
-  }
+  }, [view, dayIdx, monday.getTime()]);
 
   let title: string;
   let subtitle: string;
   if (view === "week") {
-    const w = Math.round(dayDiff(monday, mondayOf(today)) / 7);
-    title = w === 0 ? "이번 주" : w === 1 ? "다음 주" : w === -1 ? "지난주" : `${monday.getMonth() + 1}월`;
+    title = "이번 주";
     subtitle = `${md(monday)} – ${md(new Date(monday.getTime() + 6 * DAY_MS))}`;
   } else {
-    const d = dayDiff(cursor, today);
-    title = d === 0 ? "오늘" : d === 1 ? "내일" : d === -1 ? "어제" : `${cursor.getMonth() + 1}월 ${cursor.getDate()}일`;
-    subtitle = `${md(cursor)} (${DAY_NAMES[(cursor.getDay() + 6) % 7]})`;
+    title = dayIdx === todayIdx ? "오늘" : `${DAY_NAMES[dayIdx]}요일`;
+    subtitle = md(columns[0].date);
   }
-  const isCurrent = view === "week" ? key === S.weekKey(today) : dayDiff(cursor, today) === 0;
 
-  // ---------- block operations ----------
+  // ---------- task operations ----------
 
-  const sourceOf = (id: string) => weekBlocks.find((b) => b.id === id)?.source ?? "base";
-
-  const updateBlock = useCallback(
-    (b: Block) => history.set((s) => S.updateBlock(s, key, b, scope)),
-    [history, key, scope],
+  const toggleDone = useCallback(
+    (id: string, x: number, y: number) => {
+      const t = tasks.find((x) => x.id === id);
+      if (!t) return;
+      const becomesDone = !T.isDone(t, key);
+      const next = T.toggleDone(tasks, id, key);
+      history.set(next);
+      if (!becomesDone) return;
+      spawn(x, y);
+      // Everything planned for today is done: a bigger burst from the middle of the widget.
+      const todays = T.gridItems(next, key, todayIdx).filter((b) => b.day === todayIdx);
+      if (t.slot && todays.length > 0 && todays.every((b) => b.done)) {
+        setTimeout(() => spawn(window.innerWidth / 2, window.innerHeight / 2, true), 250);
+      }
+    },
+    [tasks, key, todayIdx, history, spawn],
   );
 
-  const deleteBlock = useCallback(
+  const deleteTask = useCallback(
     (id: string) => {
-      history.set((s) => S.deleteBlock(s, key, id, scope));
+      history.set((list) => T.deleteTask(list, id));
       setSelectedId(null);
       setEditing(null);
       setMenu(null);
     },
-    [history, key, scope],
+    [history],
   );
 
-  function duplicateBlock(id: string) {
-    const b = weekBlocks.find((x) => x.id === id);
-    if (!b) return;
-    const dur = b.end - b.start;
-    // Right after the original if it fits, otherwise the same time on the next day.
-    const copy: Block =
-      b.end + dur <= grid.endHour
-        ? { ...b, id: crypto.randomUUID(), start: b.end, end: b.end + dur }
-        : { ...b, id: crypto.randomUUID(), day: ((b.day + 1) % 7) as DayIndex };
-    // A copy of a this-week-only block is this-week-only too.
-    history.set((s) => S.createBlock(s, key, copy, b.source === "base" ? scope : "week"));
-    setSelectedId(copy.id);
+  function unplace(id: string) {
+    history.set((list) => T.unplaceTask(list, id));
+    setSelectedId(null);
+    setEditing(null);
+    setMenu(null);
   }
 
-  function saveEditor(b: Block) {
-    if (editing?.isNew) history.set((s) => S.createBlock(s, key, b, scope));
-    else updateBlock(b);
-    setSelectedId(b.id);
+  function saveEditor(t: Task) {
+    if (editing?.isNew) history.set((list) => T.updateTask([...list, t], t, key));
+    else history.set((list) => T.updateTask(list, t, key));
+    setSelectedId(t.id);
     setEditing(null);
   }
 
-  // ---------- slots ----------
+  function openEditor(id: string) {
+    const t = tasks.find((x) => x.id === id);
+    if (t) setEditing({ task: t, isNew: false });
+  }
+
+  // ---------- dragging a task from the list onto the grid ----------
+
+  const dragRef = useRef<ListDrag | null>(null);
+
+  function onRowPointerDown(id: string, e: React.PointerEvent) {
+    if (locked || e.button !== 0) return;
+    dragRef.current = { id, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, started: false, x: 0, y: 0, ghost: null };
+
+    const move = (ev: PointerEvent) => {
+      const cur = dragRef.current;
+      if (!cur || ev.pointerId !== cur.pointerId) return;
+      if (!cur.started && Math.hypot(ev.clientX - cur.x0, ev.clientY - cur.y0) < DRAG_THRESHOLD) return;
+      const task = tasks.find((x) => x.id === cur.id);
+      if (!task) return;
+      const pt = gridApi.current?.pointAt(ev.clientX, ev.clientY);
+      let ghost: Block | null = null;
+      if (pt) {
+        const dur = task.slot ? task.slot.end - task.slot.start : 1;
+        const start = clamp(Math.floor(pt.hour / grid.snap) * grid.snap, grid.startHour, grid.endHour - dur);
+        ghost = { id: "__ghost", day: pt.day, start, end: start + dur, title: task.title, color: task.color };
+      }
+      dragRef.current = { ...cur, started: true, x: ev.clientX, y: ev.clientY, ghost };
+      setListDrag(dragRef.current);
+    };
+    const up = (ev: PointerEvent) => {
+      const cur = dragRef.current;
+      if (!cur || ev.pointerId !== cur.pointerId) return;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      dragRef.current = null;
+      setListDrag(null);
+      if (cur.started && cur.ghost) {
+        const { day, start, end } = cur.ghost;
+        history.set((list) => T.placeTask(list, cur.id, { day, start, end }, key));
+        setSelectedId(cur.id);
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
+
+  // ---------- routine slots ----------
+
+  const routines = () => tasks.filter((t) => t.repeat).map(({ doneWeek: _d, ...t }) => t);
 
   function saveSlot(name: string) {
-    setSlots((list) => [...list, { id: crypto.randomUUID(), name, base: schedule.base, savedAt: Date.now() }]);
+    setSlots((list) => [...list, { id: crypto.randomUUID(), name, tasks: routines(), savedAt: Date.now() }]);
   }
   function overwriteSlot(id: string) {
-    setSlots((list) => list.map((x) => (x.id === id ? { ...x, base: schedule.base, savedAt: Date.now() } : x)));
+    setSlots((list) => list.map((x) => (x.id === id ? { ...x, tasks: routines(), savedAt: Date.now() } : x)));
   }
   function loadSlot(id: string) {
     const slot = slots.find((x) => x.id === id);
-    if (slot) history.set((s) => S.replaceBase(s, slot.base));
+    if (slot) history.set((list) => [...list.filter((t) => !t.repeat), ...slot.tasks]);
     setSelectedId(null);
   }
 
@@ -266,17 +336,17 @@ export default function App() {
 
   // ---------- keyboard ----------
 
-  const keyState = useRef({ locked, editing, selectedId, weekBlocks, move });
-  keyState.current = { locked, editing, selectedId, weekBlocks, move };
+  const keyState = useRef({ locked, editing, selectedId, view });
+  keyState.current = { locked, editing, selectedId, view };
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const s = keyState.current;
       if (s.editing) return;
       if ((e.target as HTMLElement).closest("input, textarea, select")) return;
-      if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      if (s.view === "day" && e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         e.preventDefault();
-        s.move(e.key === "ArrowLeft" ? -1 : 1);
+        setDayIdx((d) => ((d + (e.key === "ArrowLeft" ? 6 : 1)) % 7) as DayIndex);
         return;
       }
       if (s.locked) return;
@@ -289,17 +359,16 @@ export default function App() {
         e.preventDefault();
         history.redo();
       } else if ((e.key === "Delete" || e.key === "Backspace") && s.selectedId) {
-        deleteBlock(s.selectedId);
+        deleteTask(s.selectedId);
       } else if (e.key === "Enter" && s.selectedId) {
-        const b = s.weekBlocks.find((x) => x.id === s.selectedId);
-        if (b) setEditing({ block: b, isNew: false });
+        openEditor(s.selectedId);
       } else if (e.key === "Escape") {
         setSelectedId(null);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [history, deleteBlock]);
+  });
 
   // Suppress the webview's default right-click menu (Reload / Inspect) everywhere.
   useEffect(() => {
@@ -308,35 +377,40 @@ export default function App() {
     return () => window.removeEventListener("contextmenu", block);
   }, []);
 
-  const menuBlock = menu ? weekBlocks.find((b) => b.id === menu.id) : undefined;
-  const deleteLabel = (src: S.BlockSource) =>
-    src === "added" ? "삭제" : scope === "week" ? view === "week" ? "삭제 (이 주만)" : "삭제 (이 날만)" : "삭제 (매주)";
+  const menuTask = menu ? tasks.find((t) => t.id === menu.id) : undefined;
+  const editingGhost: Block | null =
+    editing?.isNew && editing.task.slot
+      ? { id: editing.task.id, title: editing.task.title, color: editing.task.color, ...editing.task.slot }
+      : null;
 
   return (
-    <div className={`widget ${focused ? "is-focused" : ""} ${locked ? "is-locked" : ""} ${scope === "week" && !locked ? "is-week-scope" : ""}`}>
+    <div className={`widget ${focused ? "is-focused" : ""} ${locked ? "is-locked" : ""} ${listDrag?.started ? "is-dragging" : ""}`}>
       <header className="topbar" data-tauri-drag-region>
         <div className="nav" data-tauri-drag-region>
-          <button className="icon-btn icon-btn-sm" title="이전" onClick={() => move(-1)}>
-            <ChevronLeft size={16} />
-          </button>
+          {view === "day" && (
+            <button className="icon-btn icon-btn-sm" title="전날" onClick={() => setDayIdx((d) => ((d + 6) % 7) as DayIndex)}>
+              <ChevronLeft size={16} />
+            </button>
+          )}
           <button
-            className={`title ${isCurrent ? "" : "is-away"}`}
-            title={isCurrent ? undefined : view === "week" ? "이번 주로" : "오늘로"}
-            onClick={() => setCursor(today)}
+            className={`title ${view === "day" && dayIdx !== todayIdx ? "is-away" : ""}`}
+            title={view === "day" && dayIdx !== todayIdx ? "오늘로" : undefined}
+            onClick={() => setDayIdx(todayIdx)}
           >
             {title} <span className="title-sub">{subtitle}</span>
           </button>
-          <button className="icon-btn icon-btn-sm" title="다음" onClick={() => move(1)}>
-            <ChevronRight size={16} />
-          </button>
+          {view === "day" && (
+            <button className="icon-btn icon-btn-sm" title="다음 날" onClick={() => setDayIdx((d) => ((d + 1) % 7) as DayIndex)}>
+              <ChevronRight size={16} />
+            </button>
+          )}
         </div>
         <div className="tools">
           <button
             className="icon-btn"
             title={view === "week" ? "하루 보기" : "주간 보기"}
             onClick={() => {
-              // Switching to the day view of the current week opens today, otherwise that week's Monday.
-              if (view === "week") setCursor(key === S.weekKey(today) ? today : monday);
+              setDayIdx(todayIdx);
               setView(view === "week" ? "day" : "week");
             }}
           >
@@ -344,7 +418,7 @@ export default function App() {
           </button>
           <button
             className={`icon-btn ${slotsOpen ? "is-on" : ""}`}
-            title="주간 시간표 보관함"
+            title="루틴 보관함"
             data-slot-toggle
             onClick={() => setSlotsOpen((o) => !o)}
           >
@@ -374,61 +448,63 @@ export default function App() {
       </header>
 
       <main className="content">
-        <TimeGrid
-          columns={columns}
-          blocks={weekBlocks}
-          showMemo={view === "day"}
-          grid={grid}
+        <div className="grid-wrap">
+          <TimeGrid
+            columns={columns}
+            items={items}
+            showMemo={view === "day"}
+            grid={grid}
+            locked={locked}
+            selectedId={selectedId}
+            ghost={listDrag?.ghost ?? editingGhost}
+            apiRef={gridApi}
+            onSelect={setSelectedId}
+            onChange={(b) => history.set((list) => T.placeTask(list, b.id, { day: b.day, start: b.start, end: b.end }, key))}
+            onCreate={(b) =>
+              setEditing({
+                task: { id: b.id, title: "", color: 0, repeat: false, slot: { day: b.day, start: b.start, end: b.end } },
+                isNew: true,
+              })
+            }
+            onEdit={openEditor}
+            onMenu={(id, x, y) => setMenu({ id, x, y })}
+            onToggleDone={toggleDone}
+            onDropToList={unplace}
+          />
+        </div>
+        <TaskPanel
+          tasks={tasks}
+          weekKey={key}
+          todayIdx={todayIdx}
           locked={locked}
-          selectedId={selectedId}
-          pending={editing?.isNew ? editing.block : null}
-          onSelect={setSelectedId}
-          onChange={updateBlock}
-          onCreate={(b) => setEditing({ block: b, isNew: true })}
-          onEdit={(id) => {
-            const b = weekBlocks.find((x) => x.id === id);
-            if (b) setEditing({ block: b, isNew: false });
-          }}
-          onMenu={(id, x, y) => setMenu({ id, x, y })}
+          open={panel.open}
+          width={panel.width}
+          draggingId={listDrag?.started ? listDrag.id : null}
+          onToggleOpen={() => setPanel((p) => ({ ...p, open: !p.open }))}
+          onResize={(width) => setPanel((p) => ({ ...p, width }))}
+          onAdd={(title) => history.set((list) => T.addTask(list, title, list.length % 4))}
+          onToggleDone={toggleDone}
+          onDelete={deleteTask}
+          onEdit={openEditor}
+          onClearDone={() => history.set((list) => T.clearDone(list, key))}
+          onRowPointerDown={onRowPointerDown}
         />
       </main>
 
       <footer className="bottombar">
-        {locked ? (
-          <span className="hint">잠금 중 · 자물쇠를 누르면 편집할 수 있어요</span>
-        ) : (
-          <div className="bottom-left">
-            <div className="segment" role="radiogroup" aria-label="수정 범위">
-              <button
-                className={scope === "all" ? "is-on" : ""}
-                onClick={() => setScope("all")}
-                title="수정하면 매주 반복되는 시간표가 바뀌어요"
-              >
-                매주
-              </button>
-              <button
-                className={scope === "week" ? "is-on" : ""}
-                onClick={() => setScope("week")}
-                title={view === "week" ? "수정해도 이 주에만 적용돼요" : "수정해도 이 날에만 적용돼요"}
-              >
-                {view === "week" ? "이 주만" : "이 날만"}
-              </button>
-            </div>
-            {changeCount > 0 && (
-              <button
-                className="chip"
-                title="이 주에만 바꾼 내용을 모두 지우고 매주 시간표로 되돌려요"
-                onClick={() => history.set((s) => S.revertWeek(s, key))}
-              >
-                이 주 변경 {changeCount}개 · 되돌리기
-              </button>
-            )}
-          </div>
-        )}
+        <span className="hint">
+          {locked ? "잠금 중 · 체크는 할 수 있어요" : "빈 칸을 끌어 추가 · 목록에서 끌어다 놓기 · 우클릭 메뉴"}
+        </span>
         <button className={`lock-btn ${locked ? "is-on" : ""}`} title={locked ? "잠금 해제" : "잠그기"} onClick={toggleLock}>
           {locked ? <Lock size={16} /> : <LockOpen size={16} />}
         </button>
       </footer>
+
+      {listDrag?.started && !listDrag.ghost && (
+        <div className="drag-chip" style={{ left: listDrag.x, top: listDrag.y }}>
+          {tasks.find((t) => t.id === listDrag.id)?.title}
+        </div>
+      )}
 
       {slotsOpen && (
         <SlotPanel
@@ -441,60 +517,50 @@ export default function App() {
         />
       )}
 
-      {menu && menuBlock && (
+      {menu && menuTask && (
         <BlockMenu
           x={menu.x}
           y={menu.y}
-          color={menuBlock.color}
-          source={menuBlock.source}
-          deleteLabel={deleteLabel(menuBlock.source)}
+          color={menuTask.color}
+          repeat={menuTask.repeat}
           onClose={() => setMenu(null)}
           onEdit={() => {
-            setEditing({ block: menuBlock, isNew: false });
+            setEditing({ task: menuTask, isNew: false });
             setMenu(null);
           }}
           onDuplicate={() => {
-            duplicateBlock(menuBlock.id);
+            const r = T.duplicateTask(tasks, menuTask.id, grid.endHour, key);
+            history.set(r.tasks);
+            setSelectedId(r.id);
             setMenu(null);
           }}
           onColor={(color) => {
-            updateBlock({ ...menuBlock, color });
+            history.set((list) => T.updateTask(list, { ...menuTask, color }, key));
             setMenu(null);
           }}
-          onSkipWeek={() => {
-            history.set((s) => S.skipThisWeek(s, key, menuBlock.id));
-            setSelectedId(null);
+          onToggleRepeat={() => {
+            history.set((list) => T.updateTask(list, { ...menuTask, repeat: !menuTask.repeat }, key));
             setMenu(null);
           }}
-          onRevert={() => {
-            history.set((s) => S.revertBlock(s, key, menuBlock.id));
-            setMenu(null);
-          }}
-          onDelete={() => deleteBlock(menuBlock.id)}
+          onUnplace={() => unplace(menuTask.id)}
+          onDelete={() => deleteTask(menuTask.id)}
         />
       )}
 
       {editing && (
         <BlockEditor
-          key={editing.block.id}
-          block={editing.block}
+          key={editing.task.id}
+          task={editing.task}
           isNew={editing.isNew}
           grid={grid}
-          note={
-            editing.isNew
-              ? scope === "week"
-                ? view === "week" ? "이 주에만 추가돼요" : "이 날에만 추가돼요"
-                : "매주 반복돼요"
-              : sourceOf(editing.block.id) !== "base" || scope === "week"
-                ? "이 주에만 적용돼요"
-                : "매주 시간표가 바뀌어요"
-          }
-          deleteLabel={deleteLabel(sourceOf(editing.block.id))}
           onSave={saveEditor}
-          onDelete={deleteBlock}
+          onDelete={deleteTask}
+          onUnplace={unplace}
           onClose={() => setEditing(null)}
         />
       )}
+
+      <SparkleLayer bursts={bursts} />
     </div>
   );
 }
