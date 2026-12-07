@@ -39,8 +39,8 @@ export function StickerBar({ selected, count, onAdd, onChange, onDelete, onClear
 
   return (
     <div className="sticker-bar">
-      <button className="chip" onClick={() => fileRef.current?.click()} data-tip="그림 파일 고르기">
-        <ImagePlus size={13} /> 스티커 추가
+      <button className="chip" onClick={() => fileRef.current?.click()} data-tip="스티커 추가">
+        <ImagePlus size={13} /> <span className="sb-label">스티커 추가</span>
       </button>
       <button className={`icon-btn help-btn ${help ? "is-on" : ""}`} onClick={() => setHelp(!help)} data-tip="도움말">
         <CircleHelp size={15} />
@@ -73,8 +73,8 @@ export function StickerBar({ selected, count, onAdd, onChange, onDelete, onClear
           <button className="chip" data-tip="좌우 반전" onClick={() => onChange({ ...selected, flip: !selected.flip }, true)}>
             <FlipHorizontal2 size={13} />
           </button>
-          <label className="chip opacity-chip">
-            투명도
+          <label className="chip opacity-chip" data-tip="투명도">
+            <span className="sb-label">투명도</span>
             <input
               type="range"
               min={10}
@@ -95,7 +95,7 @@ export function StickerBar({ selected, count, onAdd, onChange, onDelete, onClear
             onClick={() => onChange({ ...selected, layer: selected.layer === "front" ? "back" : "front" }, true)}
           >
             {selected.layer === "front" ? <SendToBack size={13} /> : <BringToFront size={13} />}
-            {selected.layer === "front" ? "블록 뒤로" : "블록 앞으로"}
+            <span className="sb-label">{selected.layer === "front" ? "블록 뒤로" : "블록 앞으로"}</span>
           </button>
           <button className="chip chip-danger" data-tip="삭제" onClick={() => onDelete(selected.id)}>
             <Trash2 size={13} />
@@ -106,7 +106,7 @@ export function StickerBar({ selected, count, onAdd, onChange, onDelete, onClear
       <span className="spacer" />
       {/* Always here (greyed out with no stickers), so it is easy to find */}
       <button className="chip chip-danger" onClick={onClearAll} disabled={count === 0} data-tip="이 보기의 스티커 전부 지우기">
-        <Trash2 size={13} /> 전부 지우기
+        <Trash2 size={13} /> <span className="sb-label">전부 지우기</span>
       </button>
       <button className="btn btn-primary btn-sm" onClick={onDone}>
         <Check size={13} /> 완료

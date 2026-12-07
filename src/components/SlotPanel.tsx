@@ -13,6 +13,9 @@ interface Props {
   onRename: (id: string, name: string) => void;
   onClose: () => void;
   ask: AskConfirm;
+  /** All tasks right now (the clear-all button shows the count) */
+  taskCount: number;
+  onClearTasks: () => void;
 }
 
 function formatDate(ms: number) {
@@ -21,7 +24,7 @@ function formatDate(ms: number) {
 }
 
 /** Saved sets of weekly routines (e.g. 학기 중, 방학, 시험기간). */
-export function SlotPanel({ slots, onSaveNew, onOverwrite, onLoad, onDelete, onRename, onClose, ask }: Props) {
+export function SlotPanel({ slots, onSaveNew, onOverwrite, onLoad, onDelete, onRename, onClose, ask, taskCount, onClearTasks }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
   const { msg: toast, show } = useToast();
@@ -123,6 +126,12 @@ export function SlotPanel({ slots, onSaveNew, onOverwrite, onLoad, onDelete, onR
         />
         <button className="btn btn-primary" onClick={saveNew}>
           지금 루틴 저장
+        </button>
+      </div>
+
+      <div className="slot-clear">
+        <button className="btn btn-danger-soft" disabled={taskCount === 0} onClick={onClearTasks}>
+          <Trash2 size={13} /> 할일 전부 지우기{taskCount ? ` (${taskCount}개)` : ""}
         </button>
       </div>
       <Toast msg={toast} />

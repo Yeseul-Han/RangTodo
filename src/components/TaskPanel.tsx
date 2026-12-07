@@ -180,7 +180,6 @@ export function TaskPanel(props: Props) {
         {tasks.length === 0 && <div className="tasks-empty">할일을 적고 시간표로 끌어다 놓아 보세요.</div>}
         {todo && (
           <>
-            {section("missed", GROUP_LABELS.missed, todo.missed)}
             {todo.plan.length === 0 && tasks.length > 0 && (
               <div className="tasks-empty">{dayLabel}은 시간표에 잡힌 일이 없어요.</div>
             )}

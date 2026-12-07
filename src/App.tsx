@@ -5,15 +5,14 @@ import {
   Archive,
   CalendarDays,
   CalendarRange,
-  ChevronLeft,
-  ChevronRight,
   Palette,
-  PanelLeftClose,
-  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   MonitorDown,
   Pin,
   Settings as SettingsIcon,
   Sticker as StickerIcon,
+  Minus,
   X,
 } from "lucide-react";
 import { DEFAULT_THEME, applyTheme, fontScaleOf, opacityOf, type Under } from "./themes";
@@ -57,18 +56,18 @@ import * as T from "./lib/tasks";
 import { DAY_NAMES, clamp, mondayOf, setClock12 } from "./lib/time";
 import { exampleRoutineSlot } from "./sampleData";
 import { BG_PRESETS, averageColor, isPresetImage, useImageUrl } from "./lib/backgrounds";
-import type { Block, DayIndex, GridSettings, Sticker, Task, ThemeSlot, ThemeSpec } from "./types";
+import type { Block, DayIndex, GridSettings, Sticker, StickerView, Task, ThemeSlot, ThemeSpec } from "./types";
 import "./App.css";
 
 const appWindow = getCurrentWindow();
 
 const DEFAULT_GRID: GridSettings = { startHour: 9, endHour: 26, snap: 0.5 };
-const DEFAULT_PANEL: PanelState = { open: true, width: 230 };
+const DEFAULT_PANEL: PanelState = { open: true, width: 280 };
 /**
  * Window size (logical px, at text size 100%) that suits each view: the week wide (~1.6:1) for seven
  * columns plus the list; the day narrow and a bit taller, one column plus the list.
  */
-const DEFAULT_SIZE: Record<ViewMode, [number, number]> = { week: [980, 600], day: [560, 640] };
+const DEFAULT_SIZE: Record<ViewMode, [number, number]> = { week: [980, 620], day: [600, 620] };
 const SAVE_DELAY_MS = 400;
 const DAY_MS = 86_400_000;
 const DRAG_THRESHOLD = 4;
@@ -84,14 +83,19 @@ const CONTENT_PAD = 36;
  * setMinSize: on this borderless window that stops dragging the window by its top bar.
  */
 const FULL_MIN_W = GRID_MIN.week + PANEL_MIN + CONTENT_PAD + 10;
+/** Folded window = list width + this: .content side padding (26) minus the list's own padding and border (13) */
+const FOLD_PAD = 13;
+/** The folded window's top bar still needs room for its buttons */
+const FOLD_MIN_W = 214;
 /** Below this background opacity, text gets a soft halo so it stays readable on the desktop */
 const SHEER_BELOW = 0.75;
+const STICKER_VIEW_LABEL: Record<StickerView, string> = { week: "주간 보기", day: "하루 보기", fold: "시간표 접기" };
 
 /**
  * Old stickers → px on today's layout: v6 ones (widget fractions) become week stickers plus a copy for the
  * day view; area fractions (before 7.13) of the view on screen become px. Returns the same list if nothing changed.
  */
-function upgradeStickers(list: Sticker[], g: StickerGeom, view: ViewMode): Sticker[] {
+function upgradeStickers(list: Sticker[], g: StickerGeom, view: StickerView): Sticker[] {
   let changed = false;
   const out: Sticker[] = [];
   for (const s of list) {
@@ -240,7 +244,8 @@ export default function App() {
   const [today, setToday] = useState(() => gridToday(DEFAULT_GRID));
   const todayIdx = ((today.getDay() + 6) % 7) as DayIndex;
   const key = T.weekKey(today);
-  const [dayIdx, setDayIdx] = useState<DayIndex>(todayIdx);
+  /** The day view always shows today */
+  const dayIdx = todayIdx;
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ task: Task; isNew: boolean } | null>(null);
@@ -276,6 +281,8 @@ export default function App() {
   }, [bgUrl, theme.image, theme.imageTone]);
   const bgCredit = bgUrl ? BG_PRESETS.find((b) => theme.image === `preset:${b.id}`)?.credit : undefined;
   const listOnly = !!panel.listOnly;
+  /** Which sticker layout is on screen */
+  const stickerView: StickerView = listOnly ? "fold" : view;
 
   // The list gives way before the timetable gets too narrow to read.
   const contentW = winW - CONTENT_PAD;
@@ -286,7 +293,7 @@ export default function App() {
   /** No room for both: the list shows as its strip until the window is wider again */
   const listSqueezed = contentW - (view === "day" ? GRID_MIN.day : GRID_MIN.week) < PANEL_MIN;
   const listWidth = clamp(
-    view === "day" ? (panel.dayWidth ?? Math.round(winW * 0.45)) : panel.width,
+    view === "day" ? (panel.dayWidth ?? panel.width) : panel.width,
     PANEL_MIN,
     listMax,
   );
@@ -330,7 +337,6 @@ export default function App() {
 
   /** Switch week / day; the window takes that view's size */
   function switchView(next: ViewMode) {
-    setDayIdx(todayIdx);
     setView(next);
     if (listOnly) return;
     const [w, h] = sizeFor(next);
@@ -360,32 +366,33 @@ export default function App() {
     resizeWindow(w * zoom, h * zoom);
   }
 
-  /** Fold the timetable away (the window shrinks to the list) or bring it back. */
   /**
-   * Fold the timetable away or bring it back. The window's right edge stays put, so the list
-   * (and the fold button above it) stays under the mouse and the timetable opens out to the left.
+   * Fold the timetable away or bring it back. The window's right edge stays put and the list keeps its
+   * width, so the timetable seems to slide out of the list to the left. A folded list resized by the user
+   * keeps that width when unfolding (the timetable part stays as it was).
    */
   async function setListOnly(on: boolean) {
     const h = window.innerHeight;
     const oldW = window.innerWidth;
-    const newW = on ? Math.max(320, (listWidth + CONTENT_PAD) * zoom) : Math.max(panel.wideWidth ?? 980, FULL_MIN_W * zoom);
-    setPanel((p) => (on ? { ...p, listOnly: true, wideWidth: oldW } : { ...p, listOnly: false }));
-    ownResizeUntil.current = Date.now() + 1500;
-    try {
-      const pos = await appWindow.outerPosition();
-      const sf = await appWindow.scaleFactor();
-      const x = Math.round(pos.x + (oldW - newW) * sf);
-      if (on) {
-        await appWindow.setSize(new LogicalSize(newW, h));
-        await appWindow.setPosition(new PhysicalPosition(x, pos.y));
-      } else {
-        // Move first so the wider window never pokes out past the right edge.
-        await appWindow.setPosition(new PhysicalPosition(x, pos.y));
-        await appWindow.setSize(new LogicalSize(newW, h));
-      }
-    } catch (e) {
-      console.error("resizing the window failed", e);
+    let newW: number;
+    if (on) {
+      // The unfolded list's text column (box minus its left padding and border) = the folded window's
+      newW = Math.max(FOLD_MIN_W, listWidth + FOLD_PAD) * zoom;
+      setPanel((p) => ({ ...p, listOnly: true, wideWidth: oldW, foldWidth: Math.round(newW) }));
+    } else {
+      const resized = panel.foldWidth !== undefined && Math.abs(oldW - panel.foldWidth) > 2;
+      const listNow = Math.round(oldW / zoom - FOLD_PAD);
+      newW = Math.max((panel.wideWidth ?? DEFAULT_SIZE.week[0] * zoom) + (resized ? oldW - panel.foldWidth! : 0), FULL_MIN_W * zoom);
+      setPanel((p) => {
+        const next = { ...p, listOnly: false };
+        if (resized && listNow >= PANEL_MIN) {
+          if (view === "day") next.dayWidth = listNow;
+          else next.width = listNow;
+        }
+        return next;
+      });
     }
+    await resizeWindow(newW, h);
   }
 
   // Roll over to a new day / week while the app stays open.
@@ -409,7 +416,6 @@ export default function App() {
       setGrid(g);
       const t = gridToday(g);
       setToday(t);
-      setDayIdx(((t.getDay() + 6) % 7) as DayIndex);
       if (s?.theme?.colors?.length === 4) setTheme(s.theme);
       if (Array.isArray(s?.themeSlots)) setThemeSlots(s.themeSlots);
       stickerHist.reset(Array.isArray(s?.stickers) ? s.stickers : []);
@@ -543,7 +549,7 @@ export default function App() {
     title = "이번 주";
     subtitle = `${md(monday)} – ${md(new Date(monday.getTime() + 6 * DAY_MS))}`;
   } else {
-    title = dayIdx === todayIdx ? "오늘" : `${DAY_NAMES[dayIdx]}요일`;
+    title = "오늘";
     subtitle = md(columns[0].date);
   }
 
@@ -679,8 +685,13 @@ export default function App() {
           ? { left: colsEl.left - w.left, top: colsEl.top - w.top, width: colsEl.width, height: colsEl.height }
           : null,
         hours: [grid.startHour, grid.endHour],
+        // Cut only at an edge with hours scrolled out of sight past it; at the very top / bottom of the
+        // day a sticker may hang over the edge as it does when nothing scrolls.
         clip: scroller && sr && scroller.scrollHeight > scroller.clientHeight + 1
-          ? { top: sr.top - w.top, bottom: sr.bottom - w.top }
+          ? {
+              top: scroller.scrollTop > 1 ? sr.top - w.top : -1e4,
+              bottom: scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1 ? sr.bottom - w.top : 1e4,
+            }
           : null,
       };
       setGeom((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
@@ -700,10 +711,10 @@ export default function App() {
   // Old stickers (fractions) are converted to px once the layout of their view is known.
   useEffect(() => {
     if (!geom || stickersHidden) return;
-    const next = upgradeStickers(stickers, geom, view);
+    const next = upgradeStickers(stickers, geom, stickerView);
     if (next !== stickers) stickerHist.reset(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [geom, stickers, view]);
+  }, [geom, stickers, stickerView]);
 
   // Week and day views each have their own sticker layout.
   /** Too small a window: stickers would only crowd it, so they hide until it grows */
@@ -712,9 +723,9 @@ export default function App() {
   const shownStickers = useMemo(
     () =>
       stickersHidden ? [] : (stickerDraft ? stickers.map((x) => (x.id === stickerDraft.id ? stickerDraft : x)) : stickers).filter(
-        (x) => x.area && (x.view ?? "week") === view,
+        (x) => x.area && (x.view ?? "week") === stickerView,
       ),
-    [stickers, stickerDraft, view, stickersHidden],
+    [stickers, stickerDraft, stickerView, stickersHidden],
   );
   const stickerUrls = useStickerUrls(useMemo(() => [...new Set(stickers.map((x) => x.file))], [stickers]));
   const selectedSticker = shownStickers.find((x) => x.id === stickerSel) ?? null;
@@ -723,6 +734,7 @@ export default function App() {
     () => ({
       week: stickers.filter((x) => (x.view ?? "week") === "week").length,
       day: stickers.filter((x) => x.view === "day").length,
+      fold: stickers.filter((x) => x.view === "fold").length,
     }),
     [stickers],
   );
@@ -757,7 +769,7 @@ export default function App() {
         const sticker: Sticker = {
           id: crypto.randomUUID(),
           file: name,
-          view,
+          view: stickerView,
           ...placeBox(g, {
             cx: (at ? at.x - origin.left : g.W / 2) + i * 16,
             cy: (at ? at.y - origin.top : g.H / 2) + i * 16,
@@ -840,11 +852,6 @@ export default function App() {
       const s = keyState.current;
       if (s.editing) return;
       if ((e.target as HTMLElement).closest("input, textarea, select")) return;
-      if (s.view === "day" && e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-        e.preventDefault();
-        setDayIdx((d) => ((d + (e.key === "ArrowLeft" ? 6 : 1)) % 7) as DayIndex);
-        return;
-      }
       if (s.locked) return;
       const ctrl = e.ctrlKey || e.metaKey;
       if (s.stickerMode) {
@@ -921,23 +928,9 @@ export default function App() {
       <StickerLayer layer="back" stickers={shownStickers} urls={stickerUrls} geom={geom} />
       <header className="topbar" data-tauri-drag-region>
         <div className="nav" data-tauri-drag-region>
-          {view === "day" && (
-            <button className="icon-btn icon-btn-sm" data-tip="전날" onClick={() => setDayIdx((d) => ((d + 6) % 7) as DayIndex)}>
-              <ChevronLeft size={16} />
-            </button>
-          )}
-          <button
-            className={`title ${view === "day" && dayIdx !== todayIdx ? "is-away" : ""}`}
-            data-tip={view === "day" && dayIdx !== todayIdx ? "오늘로" : undefined}
-            onClick={() => setDayIdx(todayIdx)}
-          >
-            {title} <span className="title-sub">{subtitle}</span>
-          </button>
-          {view === "day" && (
-            <button className="icon-btn icon-btn-sm" data-tip="다음 날" onClick={() => setDayIdx((d) => ((d + 1) % 7) as DayIndex)}>
-              <ChevronRight size={16} />
-            </button>
-          )}
+          <span className="title" data-tauri-drag-region>
+            {title} <span className="title-sub" data-tauri-drag-region>{subtitle}</span>
+          </span>
           {stickerMode && (
             <span className="mode-badge" data-tauri-drag-region>
               <StickerIcon size={12} /> 스티커 편집 중
@@ -958,7 +951,7 @@ export default function App() {
             data-tip={listOnly ? "펼치기" : "접기"}
             onClick={() => setListOnly(!listOnly)}
           >
-            {listOnly ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+            {listOnly ? <PanelRightOpen size={16} /> : <PanelRightClose size={16} />}
           </button>
           <button
             className={`icon-btn ${openPanel === "slots" ? "is-on" : ""}`}
@@ -994,6 +987,23 @@ export default function App() {
             <SettingsIcon size={16} />
           </button>
           <button className="icon-btn" data-tip="숨기기" onClick={() => appWindow.hide()}>
+            <Minus size={16} />
+          </button>
+          <button
+            className="icon-btn"
+            data-tip="종료"
+            onClick={() =>
+              setConfirmReq({
+                title: "위젯을 종료할까요?",
+                message: "숨기기(−)와 달리 트레이에서도 사라져요. 다시 켜려면 시작 메뉴에서 TimeTable을 실행하세요.",
+                confirmLabel: "종료",
+                danger: true,
+                onConfirm: () => {
+                  invoke("quit_app").catch(() => appWindow.close());
+                },
+              })
+            }
+          >
             <X size={16} />
           </button>
         </div>
@@ -1059,7 +1069,7 @@ export default function App() {
               const ids = new Set(shownStickers.map((x) => x.id));
               setConfirmReq({
                 title: "스티커를 정말 다 지우시겠어요?",
-                message: `${view === "week" ? "주간" : "하루"} 보기의 스티커 ${ids.size}개가 사라져요. 저장한 테마 안의 스티커는 그대로예요.`,
+                message: `${STICKER_VIEW_LABEL[stickerView]}의 스티커 ${ids.size}개가 사라져요. 저장한 테마 안의 스티커는 그대로예요.`,
                 confirmLabel: "전부 지우기",
                 danger: true,
                 onConfirm: () => {
@@ -1129,24 +1139,10 @@ export default function App() {
             setToday(gridToday(g));
           }}
           onAutostart={toggleAutostart}
-          taskCount={tasks.length}
           onResetSize={() => {
             resetWindowSize();
             setOpenPanel(null);
           }}
-          onClearTasks={() =>
-            setConfirmReq({
-              title: "할일을 정말 전부 지우시겠어요?",
-              message: `매주 반복 할일까지 ${tasks.length}개가 모두 지워져요. 루틴 보관함과 테마는 그대로예요. Ctrl+Z로 되돌릴 수 있어요.`,
-              confirmLabel: "전부 지우기",
-              danger: true,
-              onConfirm: () => {
-                history.set([]);
-                setSelectedId(null);
-                setOpenPanel(null);
-              },
-            })
-          }
           onTutorial={() => {
             setOpenPanel(null);
             setTutorialOpen(true);
@@ -1164,6 +1160,20 @@ export default function App() {
           onDelete={(id) => setSlots((list) => list.filter((x) => x.id !== id))}
           onRename={(id, name) => setSlots((list) => list.map((x) => (x.id === id ? { ...x, name } : x)))}
           ask={setConfirmReq}
+          taskCount={tasks.length}
+          onClearTasks={() =>
+            setConfirmReq({
+              title: "할일을 정말 전부 지우시겠어요?",
+              message: `매주 반복 할일까지 ${tasks.length}개가 모두 지워져요. 루틴 보관함과 테마는 그대로예요. Ctrl+Z로 되돌릴 수 있어요.`,
+              confirmLabel: "전부 지우기",
+              danger: true,
+              onConfirm: () => {
+                history.set([]);
+                setSelectedId(null);
+                setOpenPanel(null);
+              },
+            })
+          }
           onClose={closePanel}
         />
       )}
@@ -1194,7 +1204,7 @@ export default function App() {
             setTheme(slot.spec);
             // A theme saved without stickers comes without them (Ctrl+Z in sticker mode brings them back)
             const list = slot.stickers ?? [];
-            stickerHist.set(geom ? upgradeStickers(list, geom, view) : list);
+            stickerHist.set(geom ? upgradeStickers(list, geom, stickerView) : list);
             setStickerSel(null);
           }}
           onDelete={(id) => setThemeSlots((list) => list.filter((x) => x.id !== id))}

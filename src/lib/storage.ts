@@ -17,12 +17,14 @@ export interface PanelState {
   open: boolean;
   /** List width in the week view (px) */
   width: number;
-  /** List width in the day view (px); the day view gives the list more room. Unset = 45% of the window */
+  /** List width in the day view (px). Unset = the same as the week view's */
   dayWidth?: number;
   /** Timetable folded away: only the list shows (and the window shrinks to it) */
   listOnly?: boolean;
   /** Window width (logical px) before folding, restored when unfolding */
   wideWidth?: number;
+  /** Window width (logical px) the fold gave; if the user resized the folded list, unfolding adds the same change */
+  foldWidth?: number;
   /** Window size (logical px) the user last gave each view; switching views restores it. Unset = suggested size */
   sizes?: { week?: [number, number]; day?: [number, number] };
 }

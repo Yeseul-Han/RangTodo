@@ -448,8 +448,6 @@ button {
 .nav { display: flex; align-items: center; gap: 2px; margin-left: -6px; }
 .icon-btn-sm { width: 22px; height: 26px; }
 .title { padding: 3px 6px; border-radius: 8px; }
-.title:hover { background: var(--btn-bg); }
-.title.is-away { color: var(--c-accent); }
 
 /* ---------- Chips ---------- */
 
@@ -507,6 +505,8 @@ button {
   background: var(--field-bg);
 }
 .slot-info { flex: 1; min-width: 0; }
+.slot-clear { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; }
+.slot-clear .btn { display: inline-flex; align-items: center; gap: 5px; }
 .slot-name { font-size: calc(13px * var(--fs, 1)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slot-meta { font-size: calc(11px * var(--fs, 1)); color: var(--c-sub); }
 
@@ -815,6 +815,16 @@ button {
 
 /* clip sideways only, so tooltips and the help card can still rise above the bar */
 .sticker-bar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow-x: clip; overflow-y: visible; margin-right: 8px; }
+.sticker-bar { container: sbar / inline-size; }
+.sticker-bar .chip, .sticker-bar .btn { white-space: nowrap; flex: none; }
+/* Narrow window (e.g. the folded list): icons only; names show as tooltips */
+@container sbar (max-width: 430px) {
+  .sticker-bar .sb-label { display: none; }
+  .sticker-bar .opacity-chip input { width: 48px; }
+  .sticker-bar .bar-sep { display: none; }
+}
+/* Still too narrow with a sticker selected: its tools go to a second row */
+.widget.is-list-only .sticker-bar { flex-wrap: wrap; row-gap: 4px; }
 .bar-sep { width: 1px; height: 16px; background: var(--line); margin: 0 2px; }
 .chip.is-on { color: var(--c-accent); font-weight: 600; }
 .opacity-chip input { width: 70px; accent-color: var(--c-accent); }
@@ -919,6 +929,13 @@ button {
 
 .tasks.is-fill { flex: 1; padding-left: 0; border-left: none; }
 .widget.is-list-only .title-sub { display: none; }
+/* The folded list is narrow: tighter top bar so every button still fits */
+/* (the list's own "할일" heading says what it is, so the title steps aside) */
+.widget.is-list-only .topbar { padding: 10px 8px 4px 10px; }
+.widget.is-list-only .title { display: none; }
+.widget.is-list-only .tools, .widget.is-list-only .tool-group { gap: 0; }
+.widget.is-list-only .tools .icon-btn { width: 24px; }
+.widget.is-list-only .mode-badge { display: none; }
 
 /* Day view list: time on the left, like a to-do list */
 .task-time {

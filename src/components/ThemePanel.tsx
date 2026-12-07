@@ -28,7 +28,7 @@ interface Props {
   /** withStickers: also store the current sticker layout */
   onSaveNew: (name: string, withStickers: boolean) => void;
   /** Stickers per view (all of them are saved with a theme, visible or not) */
-  stickerCounts: { week: number; day: number };
+  stickerCounts: { week: number; day: number; fold: number };
   onOverwrite: (id: string, withStickers: boolean) => void;
   onLoad: (id: string) => void;
   onDelete: (id: string) => void;
@@ -55,9 +55,10 @@ const SLOTS_SHOWN = 3;
 const styleName = (id: ThemeSpec["style"]) => STYLES.find((s) => s.id === id)?.name ?? id;
 
 /** "스티커 3개" or "주간 2 · 하루 1" */
-function stickerLabel(c: { week: number; day: number }) {
-  if (!c.week || !c.day) return `${c.week + c.day}개`;
-  return `주간 ${c.week} · 하루 ${c.day}`;
+function stickerLabel(c: { week: number; day: number; fold: number }) {
+  const parts = ([["주간", c.week], ["하루", c.day], ["접기", c.fold]] as const).filter(([, n]) => n > 0);
+  if (parts.length < 2) return `${c.week + c.day + c.fold}개`;
+  return parts.map(([l, n]) => `${l} ${n}`).join(" · ");
 }
 
 /** The parts of a look that stay when the palette's own colors are edited. */
@@ -92,7 +93,7 @@ function usePresetThumbs() {
 /** Style, palette presets, custom colors, text/background/corners, picture, font; saved looks last. */
 export function ThemePanel(props: Props) {
   const { spec, slots, onChange, onSaveNew, onOverwrite, onLoad, onDelete, onRename, onClose, ask, stickerCounts } = props;
-  const stickerCount = stickerCounts.week + stickerCounts.day;
+  const stickerCount = stickerCounts.week + stickerCounts.day + stickerCounts.fold;
   const [withStickers, setWithStickers] = useState(true);
   const [fontQuery, setFontQuery] = useState("");
   /** Font field focused: suggestions show under it */

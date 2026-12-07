@@ -294,6 +294,12 @@ fn sample_behind(window: tauri::WebviewWindow) -> Result<Response, String> {
     }
 }
 
+/// ✕ in the top bar (after the page asked "정말 종료할까요?"): quit like the tray's 종료.
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -388,7 +394,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_state, save_state, save_sticker, read_sticker, prune_stickers, list_fonts, sample_behind])
+        .invoke_handler(tauri::generate_handler![load_state, save_state, save_sticker, read_sticker, prune_stickers, list_fonts, sample_behind, quit_app])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

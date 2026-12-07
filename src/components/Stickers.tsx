@@ -188,7 +188,7 @@ export function StickerLayer({ layer, stickers, urls, geom }: LayerProps) {
       {clip
         ? mine.map((s) =>
             s.unit === "cell" ? (
-              <div key={s.id} className="sticker-clip" style={{ clipPath: `inset(${clip.top}px 0 ${geom.H - clip.bottom}px 0)` }}>
+              <div key={s.id} className="sticker-clip" style={{ clipPath: `inset(${Math.max(0, clip.top)}px 0 ${Math.max(0, geom.H - clip.bottom)}px 0)` }}>
                 {draw(s)}
               </div>
             ) : (

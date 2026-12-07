@@ -7,14 +7,9 @@ interface Props {
   autostart: boolean | null;
   onGrid: (g: GridSettings) => void;
   onAutostart: (on: boolean) => void;
-  /** Asks for confirmation itself */
   onTutorial: () => void;
   /** Window back to the suggested size for the current view */
   onResetSize: () => void;
-  /** Number of to-dos, for the "delete all" button */
-  taskCount: number;
-  /** Asks for confirmation itself */
-  onClearTasks: () => void;
   onClose: () => void;
 }
 
@@ -133,13 +128,6 @@ export function SettingsPanel(props: Props) {
           창 크기 기본으로
         </button>
         <div className="panel-sub">주간·하루 보기는 각자 마지막 창 크기를 기억해요.</div>
-      </div>
-
-      <div className="theme-section">
-        <div className="section-label">할일</div>
-        <button className="btn btn-danger-soft" disabled={props.taskCount === 0} onClick={props.onClearTasks}>
-          할일 전부 지우기{props.taskCount ? ` (${props.taskCount}개)` : ""}
-        </button>
       </div>
 
       <div className="theme-section">

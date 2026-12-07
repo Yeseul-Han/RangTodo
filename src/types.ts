@@ -119,8 +119,11 @@ export interface Sticker {
    * to px the first time its view is shown).
    */
   unit?: "px" | "cell";
-  /** The view this layout belongs to; week and day views keep separate stickers. Missing = week */
-  view?: "week" | "day";
+  /**
+   * The layout this sticker belongs to: week view, day view, or the folded list ("fold", timetable folded
+   * away). Each keeps its own stickers. Missing = week
+   */
+  view?: StickerView;
   /** Center */
   x: number;
   y: number;
@@ -158,3 +161,6 @@ export interface GridSettings {
   /** Show times as 오전/오후 1–12 instead of 0–23 (display only; stored times are unchanged) */
   clock12?: boolean;
 }
+
+/** Sticker layouts: week view, day view, folded list */
+export type StickerView = "week" | "day" | "fold";

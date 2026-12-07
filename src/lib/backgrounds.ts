@@ -42,10 +42,20 @@ function vertical(c: CanvasRenderingContext2D, w: number, h: number, stops: [num
   c.fillRect(0, 0, w, h);
 }
 
+/** The same color, fully transparent */
+function clearOf(color: string) {
+  if (color.startsWith("#")) {
+    const n = parseInt(color.slice(1, 7), 16);
+    return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},0)`;
+  }
+  return color.replace(/rgba?\(([^,]+),([^,]+),([^,)]+).*\)/, "rgba($1,$2,$3,0)");
+}
+
 function glow(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, alpha: number) {
   const g = c.createRadialGradient(x, y, 0, x, y, r);
   g.addColorStop(0, color);
-  g.addColorStop(1, "transparent");
+  // Fade to the same color at alpha 0 ("transparent" is black, which leaves a grey ring on light pictures)
+  g.addColorStop(1, clearOf(color));
   c.globalAlpha = alpha;
   c.fillStyle = g;
   c.fillRect(x - r, y - r, r * 2, r * 2);
@@ -103,6 +113,64 @@ function hills(c: CanvasRenderingContext2D, w: number, h: number, rnd: () => num
   c.lineTo(w, h);
   c.closePath();
   c.fill();
+}
+
+/** Puffy cloud: a cluster of soft white blobs, flatter at the bottom */
+function cloud(c: CanvasRenderingContext2D, rnd: () => number, x: number, y: number, size: number, alpha: number) {
+  for (let i = 0; i < 26; i++) {
+    const dx = (rnd() - 0.5) * size * 2.2;
+    const dy = -Math.abs(rnd() - 0.5) * size * 0.9 * (1 - Math.abs(dx) / (size * 1.4));
+    const r = size * (0.35 + rnd() * 0.45);
+    glow(c, x + dx, y + dy, r, "#FFFFFF", alpha);
+  }
+  // soft grey-blue underside
+  glow(c, x, y + size * 0.25, size * 1.1, "rgba(150,175,215,0.5)", alpha * 0.35);
+}
+
+/** A wavy line of sea foam across the picture */
+function foam(c: CanvasRenderingContext2D, w: number, rnd: () => number, y: number, amp: number, width: number, alpha: number) {
+  const phase = rnd() * Math.PI * 2;
+  const f1 = 0.004 + rnd() * 0.004;
+  c.strokeStyle = `rgba(255,255,255,${alpha})`;
+  c.lineWidth = width;
+  c.lineCap = "round";
+  c.beginPath();
+  for (let x = -10; x <= w + 10; x += 8) {
+    const yy = y + Math.sin(x * f1 + phase) * amp + Math.sin(x * 0.021 + phase * 2) * amp * 0.3 + (rnd() - 0.5) * 2;
+    if (x === -10) c.moveTo(x, yy);
+    else c.lineTo(x, yy);
+  }
+  c.stroke();
+}
+
+/** A row of pointed trees standing on `base` */
+function treeRow(
+  c: CanvasRenderingContext2D, w: number, rnd: () => number, base: number, height: number, gap: number, color: string,
+) {
+  c.fillStyle = color;
+  for (let x = -gap; x < w + gap; x += gap * (0.6 + rnd() * 0.7)) {
+    const th = height * (0.7 + rnd() * 0.6);
+    const tw = th * (0.28 + rnd() * 0.1);
+    const top = base - th;
+    c.beginPath();
+    c.moveTo(x, top);
+    // three tiers of branches
+    for (let k = 1; k <= 3; k++) {
+      const yk = top + (th * k) / 3.2;
+      c.lineTo(x + (tw / 2) * (k / 3) * 1.25, yk);
+      c.lineTo(x + (tw / 2) * (k / 3) * 0.7, yk - th * 0.05);
+    }
+    c.lineTo(x + tw / 2, base);
+    c.lineTo(x - tw / 2, base);
+    for (let k = 3; k >= 1; k--) {
+      const yk = top + (th * k) / 3.2;
+      c.lineTo(x - (tw / 2) * (k / 3) * 0.7, yk - th * 0.05);
+      c.lineTo(x - (tw / 2) * (k / 3) * 1.25, yk);
+    }
+    c.closePath();
+    c.fill();
+  }
+  c.fillRect(0, base - 1, w, c.canvas.height - base + 1);
 }
 
 export const BG_PRESETS: BackgroundPreset[] = [
@@ -165,6 +233,68 @@ export const BG_PRESETS: BackgroundPreset[] = [
       hills(c, w, h, rnd, h * 0.66, 10, "rgba(150,160,190,0.35)");
       hills(c, w, h, rnd, h * 0.76, 10, "rgba(120,130,165,0.35)");
       hills(c, w, h, rnd, h * 0.88, 8, "rgba(95,105,140,0.4)");
+    },
+  },
+  {
+    id: "beach",
+    name: "파도",
+    bg: "#BFE3E8",
+    paint: (c, w, h, rnd) => {
+      // sky, sea, then the shore with waves running up the sand
+      vertical(c, w, h, [
+        [0, "#8CC8F0"],
+        [0.3, "#CDEBFA"],
+        [0.32, "#2F86B8"],
+        [0.5, "#3BA8C4"],
+        [0.62, "#6FD0D0"],
+        [0.66, "#D9EFE6"],
+        [0.7, "#E9D8B4"],
+        [1, "#F3E3C3"],
+      ]);
+      glow(c, w * 0.7, h * 0.12, h * 0.25, "#FFFFFF", 0.5);
+      for (let i = 0; i < 9; i++) foam(c, w, rnd, h * (0.36 + i * 0.03), 3 + i, 1 + i * 0.25, 0.25 + i * 0.03);
+      foam(c, w, rnd, h * 0.645, 14, 10, 0.85);
+      foam(c, w, rnd, h * 0.665, 18, 5, 0.6);
+      foam(c, w, rnd, h * 0.69, 22, 2, 0.35);
+      // grains of sand
+      for (let i = 0; i < 2500; i++) {
+        c.fillStyle = rnd() < 0.5 ? "rgba(180,150,100,0.25)" : "rgba(255,255,255,0.35)";
+        c.fillRect(rnd() * w, h * 0.7 + rnd() * h * 0.3, 1.5, 1.5);
+      }
+    },
+  },
+  {
+    id: "sky",
+    name: "맑은 하늘",
+    bg: "#CFE6FA",
+    paint: (c, w, h, rnd) => {
+      vertical(c, w, h, [
+        [0, "#2F7FD8"],
+        [0.55, "#6FB2EE"],
+        [1, "#CFE8FB"],
+      ]);
+      glow(c, w * 0.18, h * 0.15, h * 0.4, "#FFFFFF", 0.35);
+      cloud(c, rnd, w * 0.72, h * 0.32, h * 0.1, 0.55);
+      cloud(c, rnd, w * 0.25, h * 0.62, h * 0.13, 0.6);
+      cloud(c, rnd, w * 0.85, h * 0.78, h * 0.15, 0.65);
+      cloud(c, rnd, w * 0.5, h * 0.92, h * 0.18, 0.7);
+    },
+  },
+  {
+    id: "forest",
+    name: "숲",
+    bg: "#A9C9A0",
+    paint: (c, w, h, rnd) => {
+      vertical(c, w, h, [
+        [0, "#DCEBD2"],
+        [0.5, "#A9C9A0"],
+        [1, "#5E8A5E"],
+      ]);
+      glow(c, w * 0.75, h * 0.05, h * 0.6, "#FFF7D6", 0.6);
+      treeRow(c, w, rnd, h * 0.6, h * 0.2, 26, "#A8C7A1");
+      treeRow(c, w, rnd, h * 0.7, h * 0.24, 34, "#86AD80");
+      treeRow(c, w, rnd, h * 0.82, h * 0.3, 46, "#628F63");
+      treeRow(c, w, rnd, h * 0.96, h * 0.36, 62, "#40694A");
     },
   },
 ];
