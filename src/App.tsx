@@ -70,8 +70,12 @@ const STICKER_START_PX = 150;
 const GRID_MIN = { week: 300, day: 170 };
 /** Horizontal padding + gap around grid and list in .content */
 const CONTENT_PAD = 36;
-/** Smallest window: with the timetable, and folded to the list only */
-const MIN_WIN = { full: { w: GRID_MIN.week + PANEL_MIN + CONTENT_PAD + 10, h: 320 }, list: { w: 260, h: 320 } };
+/**
+ * Narrowest window that fits timetable + list. Narrower than this (the window itself may go down to
+ * tauri.conf minWidth for the folded list), the list folds to its strip. Not enforced with
+ * setMinSize: on this borderless window that stops dragging the window by its top bar.
+ */
+const FULL_MIN_W = GRID_MIN.week + PANEL_MIN + CONTENT_PAD + 10;
 /** Below this background opacity, text gets a soft halo so it stays readable on the desktop */
 const SHEER_BELOW = 0.75;
 
@@ -192,17 +196,13 @@ export default function App() {
     PANEL_MIN,
     view === "day" ? contentW - GRID_MIN.day : Math.min(winW * 0.55, contentW - GRID_MIN.week),
   );
+  /** No room for both: the list shows as its strip until the window is wider again */
+  const listSqueezed = contentW - (view === "day" ? GRID_MIN.day : GRID_MIN.week) < PANEL_MIN;
   const listWidth = clamp(
     view === "day" ? (panel.dayWidth ?? Math.round(winW * 0.45)) : panel.width,
     PANEL_MIN,
     listMax,
   );
-
-  useEffect(() => {
-    if (!loaded) return;
-    const m = listOnly ? MIN_WIN.list : MIN_WIN.full;
-    appWindow.setMinSize(new LogicalSize(m.w, m.h)).catch(() => {});
-  }, [loaded, listOnly]);
 
   /** Fold the timetable away (the window shrinks to the list) or bring it back. */
   async function setListOnly(on: boolean) {
@@ -210,12 +210,10 @@ export default function App() {
     try {
       if (on) {
         setPanel((p) => ({ ...p, listOnly: true, wideWidth: window.innerWidth }));
-        await appWindow.setMinSize(new LogicalSize(MIN_WIN.list.w, MIN_WIN.list.h));
         await appWindow.setSize(new LogicalSize(Math.max(320, listWidth + CONTENT_PAD), h));
       } else {
         setPanel((p) => ({ ...p, listOnly: false }));
-        await appWindow.setSize(new LogicalSize(Math.max(panel.wideWidth ?? 980, MIN_WIN.full.w), h));
-        await appWindow.setMinSize(new LogicalSize(MIN_WIN.full.w, MIN_WIN.full.h));
+        await appWindow.setSize(new LogicalSize(Math.max(panel.wideWidth ?? 980, FULL_MIN_W), h));
       }
     } catch (e) {
       console.error("resizing the window failed", e);
@@ -832,13 +830,13 @@ export default function App() {
           weekKey={key}
           todayIdx={todayIdx}
           locked={locked || stickerMode}
-          open={panel.open || listOnly}
+          open={(panel.open && !listSqueezed) || listOnly}
           fill={listOnly}
           day={view === "day" ? dayIdx : null}
           width={listWidth}
           maxWidth={listMax}
           draggingId={listDrag?.started ? listDrag.id : null}
-          onToggleOpen={() => setPanel((p) => ({ ...p, open: !p.open }))}
+          onToggleOpen={() => !listSqueezed && setPanel((p) => ({ ...p, open: !p.open }))}
           onResize={(width) => setPanel((p) => (view === "day" ? { ...p, dayWidth: width } : { ...p, width }))}
           onAdd={(title) => history.set((list) => T.addTask(list, title, list.length % 4))}
           onToggleDone={toggleDone}

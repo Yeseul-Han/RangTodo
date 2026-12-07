@@ -111,7 +111,7 @@ src-tauri/
 - 주는 월요일 날짜 문자열 `weekKey()` ("2026-12-07")로 구분한다.
 - 블록 위치는 그리드 높이 대비 **퍼센트**로 계산해서 창 크기가 바뀌어도 맞게 늘어나게 한다. 한 시간이 `MIN_HOUR_PX`(28px)보다 작아지면 `.week-scroll`이 스크롤된다.
 - 스티커 좌표: `area`(grid/list) 영역 너비 대비 x·w, 콘텐츠 영역(상·하단 바 사이) 높이 대비 y. App이 ResizeObserver로 `geom`을 재서 넘긴다. `view`(week/day)별로 따로 보인다.
-- 창 너비: 시간표 최소 너비(`GRID_MIN`)를 지키도록 목록 너비를 줄이고, `setMinSize`로 창 최소 크기를 정한다 (시간표 접기 중엔 260px).
+- 창 너비: 시간표 최소 너비(`GRID_MIN`)를 지키도록 목록 너비를 줄이고, 그래도 자리가 없으면 목록을 띠로 접어 보인다(`listSqueezed`, 저장값은 안 바꿈). 창 최소 크기는 `tauri.conf.json`의 260x320 하나뿐 (시간표 접기 때문에 작게).
 - 새 창 API를 쓰면 `src-tauri/capabilities/default.json`에 권한을 추가해야 한다 (안 하면 조용히 실패한다).
 - UI 문구는 한국어. 짧고 담백하게.
 - 스티커 편집 모드(`stickerMode`) 중에는 그리드와 할일 목록을 잠금처럼 막는다 (`locked || stickerMode`). Ctrl+Z/Y와 Delete는 스티커에 적용된다 (스티커는 할일과 따로 `useHistory`).
@@ -126,6 +126,7 @@ src-tauri/
 - 포커스 감지: Tauri `onFocusChanged`와 웹뷰의 focus/blur 이벤트 둘 다 윈도우에서 믿을 수 없다. `App.tsx`는 네이티브 창 포커스 또는 `document.hasFocus()`를 클릭 때마다, 그리고 300ms마다 확인한다.
 - 고정 안 된 상태에서 클릭하면 바탕화면 층을 벗어나 맨 앞으로 오고(`setAlwaysOnTop(true→false)` 토글이 실제로 앞으로 올리는 방법), 포커스를 잃으면 다시 바탕화면 층으로 내려간다.
 - Vite HMR로 `Stickers.tsx`가 다시 로드되면 이미지 URL 캐시가 비어 스티커가 안 보일 수 있다. 위젯에서 F5로 새로고침하면 돌아온다 (실제 사용엔 영향 없음).
+- **`setMinSize`를 실행 중에 부르면 이 창(테두리 없음·투명)은 상단 바로 끌어 옮기기가 안 된다.** 최소 크기는 `tauri.conf.json`에만 둔다. `setSize`는 괜찮다.
 - 테스트할 때 computer-use 클릭은 직후 포커스를 원래 앱으로 돌려놓아서 포커스 관련 동작을 확인할 수 없다. PowerShell `SetForegroundWindow`로 위젯을 앞으로 가져와 확인한다. 겹침 테스트용 창은 직접 만든 창만 쓰고, 사용자의 기존 창(메모장 등)은 절대 옮기거나 닫지 않는다.
 - 현재 바탕화면 층 모드는 Win+D(바탕화면 보기)에 같이 숨겨진다. 완전히 바탕화면에 붙이려면 WorkerW 방식이 필요하다 (로드맵 참고).
 - PowerShell로 스크린샷을 찍을 때 DPI 인식을 켜지 않으면 좌표가 어긋나 잘린다.
