@@ -14,19 +14,20 @@ import {
   Sticker,
   X,
 } from "lucide-react";
-import { THEMES, applyTheme } from "./themes";
+import { DEFAULT_THEME, applyTheme } from "./themes";
 import { SAMPLE_TASKS } from "./sampleData";
 import { TimeGrid, type Column, type GridApi } from "./components/TimeGrid";
 import { TaskPanel } from "./components/TaskPanel";
 import { BlockEditor } from "./components/BlockEditor";
 import { BlockMenu } from "./components/BlockMenu";
 import { SlotPanel } from "./components/SlotPanel";
+import { ThemePanel } from "./components/ThemePanel";
 import { SparkleLayer, useSparkles } from "./components/Sparkles";
 import { useHistory } from "./hooks/useHistory";
 import { loadState, saveState, type PanelState, type RoutineSlot, type ViewMode } from "./lib/storage";
 import * as T from "./lib/tasks";
 import { DAY_NAMES, clamp, mondayOf } from "./lib/time";
-import type { Block, DayIndex, GridSettings, Task } from "./types";
+import type { Block, DayIndex, GridSettings, Task, ThemeSlot, ThemeSpec } from "./types";
 import "./App.css";
 
 const appWindow = getCurrentWindow();
@@ -74,7 +75,8 @@ export default function App() {
   const tasks = history.value;
   const [slots, setSlots] = useState<RoutineSlot[]>([]);
   const [grid, setGrid] = useState<GridSettings>(DEFAULT_GRID);
-  const [themeId, setThemeId] = useState(THEMES[0].id);
+  const [theme, setTheme] = useState<ThemeSpec>(DEFAULT_THEME);
+  const [themeSlots, setThemeSlots] = useState<ThemeSlot[]>([]);
   const [pinned, setPinned] = useState(false);
   const [locked, setLocked] = useState(false);
   const [view, setView] = useState<ViewMode>("week");
@@ -90,11 +92,11 @@ export default function App() {
   const [editing, setEditing] = useState<{ task: Task; isNew: boolean } | null>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [slotsOpen, setSlotsOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
   const [listDrag, setListDrag] = useState<ListDrag | null>(null);
   const gridApi = useRef<GridApi | null>(null);
   const { bursts, spawn } = useSparkles();
 
-  const theme = THEMES.find((t) => t.id === themeId) ?? THEMES[0];
   const items = useMemo(() => T.gridItems(tasks, key, todayIdx), [tasks, key, todayIdx]);
 
   // Roll over to a new day / week while the app stays open.
@@ -117,7 +119,8 @@ export default function App() {
       const t = gridToday(g);
       setToday(t);
       setDayIdx(((t.getDay() + 6) % 7) as DayIndex);
-      if (s?.themeId) setThemeId(s.themeId);
+      if (s?.theme?.colors?.length === 4) setTheme(s.theme);
+      if (Array.isArray(s?.themeSlots)) setThemeSlots(s.themeSlots);
       if (s?.locked) setLocked(true);
       if (s?.view === "day") setView("day");
       if (s?.panel) setPanel({ ...DEFAULT_PANEL, ...s.panel });
@@ -132,11 +135,11 @@ export default function App() {
   useEffect(() => {
     if (!loaded) return;
     const t = setTimeout(
-      () => saveState({ version: 3, tasks, slots, grid, themeId, locked, pinned, view, panel }),
+      () => saveState({ version: 4, tasks, slots, grid, theme, themeSlots, locked, pinned, view, panel }),
       SAVE_DELAY_MS,
     );
     return () => clearTimeout(t);
-  }, [loaded, tasks, slots, grid, themeId, locked, pinned, view, panel]);
+  }, [loaded, tasks, slots, grid, theme, themeSlots, locked, pinned, view, panel]);
 
   // ---------- theme ----------
 
@@ -420,14 +423,21 @@ export default function App() {
             className={`icon-btn ${slotsOpen ? "is-on" : ""}`}
             title="루틴 보관함"
             data-slot-toggle
-            onClick={() => setSlotsOpen((o) => !o)}
+            onClick={() => {
+              setThemeOpen(false);
+              setSlotsOpen((o) => !o);
+            }}
           >
             <Archive size={16} />
           </button>
           <button
-            className="icon-btn"
-            title={`테마 바꾸기 (지금: ${theme.name})`}
-            onClick={() => setThemeId(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length].id)}
+            className={`icon-btn ${themeOpen ? "is-on" : ""}`}
+            title="꾸미기"
+            data-theme-toggle
+            onClick={() => {
+              setSlotsOpen(false);
+              setThemeOpen((o) => !o);
+            }}
           >
             <Palette size={16} />
           </button>
@@ -514,6 +524,22 @@ export default function App() {
           onLoad={loadSlot}
           onDelete={(id) => setSlots((list) => list.filter((x) => x.id !== id))}
           onClose={() => setSlotsOpen(false)}
+        />
+      )}
+
+      {themeOpen && (
+        <ThemePanel
+          spec={theme}
+          slots={themeSlots}
+          onChange={setTheme}
+          onSaveNew={(name) => setThemeSlots((list) => [...list, { id: crypto.randomUUID(), name, spec: theme, savedAt: Date.now() }])}
+          onOverwrite={(id) => setThemeSlots((list) => list.map((x) => (x.id === id ? { ...x, spec: theme, savedAt: Date.now() } : x)))}
+          onLoad={(id) => {
+            const slot = themeSlots.find((x) => x.id === id);
+            if (slot) setTheme(slot.spec);
+          }}
+          onDelete={(id) => setThemeSlots((list) => list.filter((x) => x.id !== id))}
+          onClose={() => setThemeOpen(false)}
         />
       )}
 

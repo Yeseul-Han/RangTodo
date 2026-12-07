@@ -30,7 +30,7 @@
   --panel-border: color-mix(in srgb, var(--c-sub) 25%, transparent);
   --line: color-mix(in srgb, var(--c-sub) 16%, transparent);
   --today-bg: color-mix(in srgb, var(--c-accent) 6%, transparent);
-  --block-bg: color-mix(in srgb, var(--bc) 30%, var(--c-surface));
+  /* --block-bg for paper depends on each block's --bc, so it is set on .block below */
   --block-border: none;
   --btn-bg: color-mix(in srgb, var(--c-sub) 14%, var(--c-surface));
   --radius: 14px;
@@ -224,7 +224,11 @@ button {
   line-height: 1.25;
 }
 :root[data-style="glass"] .block { box-shadow: inset 3px 0 0 var(--bc); }
-:root[data-style="paper"] .block { border-left: 3px solid var(--bc); }
+:root[data-style="paper"] .block {
+  border-left: 3px solid var(--bc);
+  /* Must be declared here, not on :root: var(--bc) only exists on the block itself */
+  background: color-mix(in srgb, var(--bc) 24%, var(--c-surface));
+}
 
 .block-title {
   font-weight: 600;
@@ -260,7 +264,7 @@ button {
 .widget { position: relative; }
 
 :root[data-style="glass"] {
-  --pop-bg: color-mix(in srgb, var(--c-surface) 92%, transparent);
+  --pop-bg: color-mix(in srgb, var(--c-surface) 97%, transparent);
   --field-bg: color-mix(in srgb, var(--c-sub) 8%, var(--c-surface));
 }
 :root[data-style="paper"] {
@@ -654,3 +658,54 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .check.is-on { animation: none; }
 }
+
+/* ---------- Theme panel ---------- */
+
+.theme-panel {
+  max-height: calc(100% - 52px);
+  overflow-y: auto;
+  gap: 12px;
+}
+.theme-section { display: flex; flex-direction: column; gap: 6px; }
+.section-label { font-size: 11px; font-weight: 600; color: var(--c-sub); }
+
+.stripe {
+  flex: none;
+  display: flex;
+  width: 44px;
+  height: 14px;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--c-text) 10%, transparent);
+}
+.stripe > span { flex: 1; }
+
+.preset-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.preset {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 2px 3px;
+  border-radius: 8px;
+  border: 1.5px solid transparent;
+}
+.preset:hover { background: var(--field-bg); }
+.preset.is-on { border-color: var(--c-accent); background: var(--field-bg); }
+.preset .stripe { width: 100%; height: 16px; }
+.preset-name { font-size: 11px; color: var(--c-sub); }
+.preset.is-on .preset-name { color: var(--c-text); font-weight: 600; }
+
+.color-pick {
+  position: relative;
+  flex: 1;
+  height: 26px;
+  border-radius: 8px;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--c-text) 12%, transparent);
+}
+.color-pick input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.theme-panel .slot .stripe { width: 32px; }
+
+/* Thin scrollbars that follow the palette */
+.theme-panel, .slot-list, .tasks-list { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--c-sub) 35%, transparent) transparent; }

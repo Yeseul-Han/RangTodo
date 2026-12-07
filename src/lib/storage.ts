@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Block, GridSettings, Task } from "../types";
+import type { Block, GridSettings, Task, ThemeSlot, ThemeSpec } from "../types";
+import { DEFAULT_THEME, PAPER_THEME } from "../themes";
 import { weekKey } from "./tasks";
 
 export type ViewMode = "week" | "day";
@@ -22,11 +23,12 @@ export interface PanelState {
  * Bump `version` on breaking changes and add a step to migrate().
  */
 export interface SavedState {
-  version: 3;
+  version: 4;
   tasks: Task[];
   slots: RoutineSlot[];
   grid: GridSettings;
-  themeId: string;
+  theme: ThemeSpec;
+  themeSlots: ThemeSlot[];
   locked: boolean;
   pinned: boolean;
   view: ViewMode;
@@ -47,6 +49,7 @@ const routineFrom = (b: Block): Task => ({
  * v2 (2026-12-07): `schedule` = repeating `base` + per-week overrides; `slots[].base`.
  * v3 (2026-12-07): to-do model. Old timetable blocks become weekly routines; blocks added to the
  *                  current week only become one-offs for this week; other overrides are dropped.
+ * v4 (2026-12-07): `themeId` → `theme` (style + 4 colors) and saved `themeSlots`.
  */
 function migrate(raw: Record<string, unknown>): Partial<SavedState> {
   let data = raw as Record<string, any>;
@@ -67,6 +70,10 @@ function migrate(raw: Record<string, unknown>): Partial<SavedState> {
       tasks,
       slots: (slots ?? []).map((s: any) => ({ id: s.id, name: s.name, savedAt: s.savedAt, tasks: s.base.map(routineFrom) })),
     };
+  }
+  if (data.version === 3) {
+    const { themeId, ...rest } = data;
+    data = { ...rest, version: 4, theme: themeId === "paper-default" ? PAPER_THEME : DEFAULT_THEME, themeSlots: [] };
   }
   return data as Partial<SavedState>;
 }

@@ -52,11 +52,26 @@ export interface Palette {
   blocks: [string, string, string, string];
 }
 
-export interface Theme {
+/**
+ * What the user picks: a style plus four colors (Colorhunt-style).
+ * The full Palette (text, sub, accent, surface) is derived from it in themes.ts, with contrast fixed up.
+ * `text` / `accent` are optional hand-tuned overrides that only built-in presets carry.
+ */
+export interface ThemeSpec {
+  style: ThemeStyle;
+  colors: [string, string, string, string];
+  text?: string;
+  accent?: string;
+  /** Built-in palette this came from, if unchanged */
+  presetId?: string;
+}
+
+/** A saved look (later also the sticker layout). */
+export interface ThemeSlot {
   id: string;
   name: string;
-  style: ThemeStyle;
-  palette: Palette;
+  spec: ThemeSpec;
+  savedAt: number;
 }
 
 export interface GridSettings {

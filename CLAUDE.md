@@ -55,8 +55,8 @@ src/
                           오늘 날짜(자정 넘김 처리), 저장, 단축키, 포커스·앞으로 올리기, 체크 반짝임,
                           목록→그리드 끌어놓기, 편집 창·메뉴·패널 열기. 상단 바와 하단 바도 여기
   App.css                 모든 스타일. 테마 레이어 → 기본 → 위젯 틀 → 그리드 → 편집 상호작용 → 할일 패널 → 대화상자 → 메뉴 → 반짝임
-  types.ts                Task, Slot, Block, Theme, Palette, GridSettings 타입
-  themes.ts               내장 테마 목록과 applyTheme()
+  types.ts                Task, Slot, Block, ThemeSpec, ThemeSlot, Palette, GridSettings 타입
+  themes.ts               팔레트 프리셋(PRESETS), 4색 → 전체 팔레트 계산(resolvePalette, 대비 자동 보정), applyTheme()
   sampleData.ts           첫 실행 때만 쓰는 예시 할일
   components/
     TimeGrid.tsx          시간 그리드 (columns 7개 = 주간, 1개 = 하루) + 포인터 상호작용
@@ -66,13 +66,15 @@ src/
     BlockEditor.tsx       할일 편집 대화상자 (제목, 요일·시간(칸에 있을 때만), 색, 매주 반복, 메모)
     BlockMenu.tsx         블록 우클릭 메뉴 (편집, 복제, 매주 반복 켜기/끄기, 색, 시간표에서 빼기, 삭제)
     SlotPanel.tsx         루틴 보관함 패널 (반복 할일 묶음 저장·불러오기)
+    ThemePanel.tsx        꾸미기 패널 (스타일, 팔레트 프리셋, 색 직접 고르기, Colorhunt 링크·HEX 붙여넣기, 내 테마 저장)
   hooks/
     useHistory.ts         실행 취소/다시 실행이 되는 상태
   lib/
     time.ts               시간 계산·표시 (formatTime, parseTime, snapTo, mondayOf, DAY_NAMES)
     layout.ts             겹치는 블록 나란히 배치 계산
+    color.ts              색 계산 (HEX↔RGB↔HSL, 섞기, WCAG 대비, darkenUntil, Colorhunt 링크·색 코드 파싱)
     tasks.ts              할일 모델. 이번 주 상태(체크, 놓임, 지난 일)는 저장하지 않고 계산한다. 모든 수정은 여기 순수 함수로
-    storage.ts            저장 형식(SavedState v3), v1·v2 변환, Rust 저장 명령 호출
+    storage.ts            저장 형식(SavedState v4), v1~v3 변환, Rust 저장 명령 호출
 src-tauri/
   tauri.conf.json         창 설정 (테두리 없음, 투명, alwaysOnBottom, 980x600)
   capabilities/default.json  프론트에서 쓰는 창 API 권한 목록
@@ -84,6 +86,7 @@ src-tauri/
 
 - **색은 컴포넌트에 하드코딩하지 않는다.** 모든 색은 CSS 변수로만 쓴다.
   - 팔레트 변수: `--c-text`, `--c-sub`, `--c-accent`, `--c-surface`, `--b0`~`--b3`(블록 색). `themes.ts`의 `applyTheme()`가 설정한다.
+  - 테마는 `ThemeSpec`(스타일 + 색 4개)으로 저장하고, 글자·강조·바탕색은 `resolvePalette()`가 매번 계산한다 (글자 대비 7 이상, 보조 글자 4 이상, 강조 3 이상, 블록 색은 바탕 대비 1.5 이상). 내장 프리셋만 `text`/`accent`를 직접 지정할 수 있고, 사용자가 색을 바꾸면 지정값은 빠진다.
   - 구조 변수: `--panel-bg`, `--line`, `--block-bg` 등. `App.css`에서 `:root[data-style="glass|paper"]`별로 팔레트 변수를 조합해 정의한다.
   - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입에 이름을 추가하고 `App.css`에 `:root[data-style="..."]` 블록 하나를 추가하면 되도록 유지한다.
 - **시간 표현**: 자정부터의 시간(소수). `9.5` = 09:30. 자정을 넘기면 24 이상으로 이어간다 (`25` = 다음 날 01:00). 표시할 때는 `formatTime()`을 쓴다.
@@ -111,3 +114,6 @@ src-tauri/
 - `<input type="time">`은 OS 언어 설정을 따라 "03:00 PM"처럼 보인다. 값 자체는 항상 "HH:MM" 24시간 형식이다.
 - 저장 형식을 바꾸면 `SavedState.version`을 올리고 불러올 때 이전 버전을 변환한다. 사용자의 기존 시간표를 날리면 안 된다.
 - 웹뷰 기본 우클릭 메뉴(새로고침·검사)는 `App.tsx`에서 전역으로 막는다.
+- CSS 변수 안의 `var()`는 그 변수를 선언한 요소에서 계산된다. `:root`에 `--x: var(--bc)`처럼 블록마다 다른 변수를 참조하면 `:root`에는 `--bc`가 없어서 무효가 된다. 블록별 값은 `.block` 규칙에 직접 쓴다 (종이 스타일 블록 배경이 이 문제로 빠져 있었음).
+- 위젯이 Claude 앱 등 다른 창에 가려져 있으면 화면 캡처(CopyFromScreen)에 위젯이 안 찍힌다. `PrintWindow(hwnd, dc, 2)`(PW_RENDERFULLCONTENT)를 쓰면 가려져 있어도 위젯 내용을 캡처할 수 있다.
+- computer-use로 위젯을 처음 클릭하면 창 활성화만 되고 버튼이 안 눌릴 때가 있다. 결과가 안 바뀌었으면 한 번 더 누른다.
