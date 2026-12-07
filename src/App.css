@@ -1151,11 +1151,11 @@ button {
   font-size: calc(12px * var(--fs, 1)); line-height: 1.5;
 }
 
-/* ---------- Glass: a pane of glass (7.19) ----------
+/* ---------- Glass: a pane of glass (7.19, stronger in 7.20) ----------
    The webview can be up to 1px larger than the window (fractional DPI), which cut off the right and
    bottom of .widget's border. So the rim is drawn by ::before, kept 1px clear of the right and bottom.
-   Light comes from the upper left: a brighter rim there, a faint sheen across the pane, and the grid
-   and list each sit on their own slightly frosted inner pane. */
+   Light comes from the upper left: a bright rim there tinted with the accent along the sides, a sheen
+   across the pane and a soft glow inside the edge (::after). */
 :root[data-style="glass"] .widget { border: none; }
 :root[data-style="glass"] .widget::before,
 :root[data-style="glass"] .widget::after {
@@ -1169,12 +1169,13 @@ button {
 :root[data-style="glass"] .widget::before {
   z-index: 18;
   padding: 1px;
+  padding: 1.5px;
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--glass-hi) 75%, transparent),
-    color-mix(in srgb, var(--glass-hi) 22%, transparent) 35%,
-    color-mix(in srgb, var(--glass-hi) 14%, transparent) 65%,
-    color-mix(in srgb, var(--glass-hi) 45%, transparent)
+    color-mix(in srgb, var(--glass-hi) 95%, transparent),
+    color-mix(in srgb, var(--glass-rim) 45%, transparent) 30%,
+    color-mix(in srgb, var(--glass-rim) 25%, transparent) 65%,
+    color-mix(in srgb, var(--glass-hi) 70%, transparent)
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
@@ -1184,22 +1185,15 @@ button {
 :root[data-style="glass"] .widget::after {
   z-index: 0;
   background:
-    linear-gradient(118deg, color-mix(in srgb, var(--glass-hi) 13%, transparent) 0%, color-mix(in srgb, var(--glass-hi) 4%, transparent) 28%, transparent 42%),
-    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--glass-hi) 6%, transparent), transparent 60%);
-}
-:root[data-style="glass"] { --glass-hi: #FFFFFF; }
-/* inner panes: grid and list, frosted a touch more than the sheet, with a hairline edge */
-:root[data-style="glass"] .grid-wrap,
-:root[data-style="glass"] .tasks:not(.is-strip) {
-  background: color-mix(in srgb, var(--c-surface) 7%, transparent);
-  border-radius: var(--ctl-radius, 10px);
+    linear-gradient(118deg, color-mix(in srgb, var(--glass-hi) 22%, transparent) 0%, color-mix(in srgb, var(--glass-hi) 8%, transparent) 26%, transparent 40%),
+    linear-gradient(118deg, transparent 62%, color-mix(in srgb, var(--glass-hi) 6%, transparent) 70%, transparent 78%),
+    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--glass-hi) 10%, transparent), transparent 60%);
+  /* the glass has thickness: a soft light inside the edge */
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--glass-hi) 16%, transparent),
-    inset 0 1px 0 color-mix(in srgb, var(--glass-hi) 22%, transparent);
+    inset 0 0 0 1px color-mix(in srgb, var(--glass-hi) 8%, transparent),
+    inset 0 0 28px color-mix(in srgb, var(--glass-rim) 14%, transparent);
 }
-:root[data-style="glass"] .grid-wrap { padding: 4px 8px 6px 2px; }
-:root[data-style="glass"] .tasks:not(.is-strip) { border-left: none; padding: 8px 8px 6px 10px; }
-:root[data-style="glass"] .tasks.is-fill { padding-left: 10px; }
+:root[data-style="glass"] { --glass-hi: #FFFFFF; --glass-rim: color-mix(in srgb, var(--c-accent) 55%, #FFFFFF); }
 /* grid lines: finer, the half hours dotted, the outer frame closed */
 :root[data-style="glass"] {
   --line: color-mix(in srgb, var(--c-surface) 30%, transparent);
