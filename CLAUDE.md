@@ -69,17 +69,21 @@ src/
     Stickers.tsx          스티커 그리기(StickerLayer: back = 블록 뒤, front = 맨 앞, 블록 위 흐리게),
                           편집 손잡이(StickerFrames: 끌기 이동, 모서리 크기, 위 손잡이 회전, 휠), 이미지 URL 캐시
     StickerBar.tsx        스티커 편집 중 하단 바 (이미지 추가, 반전, 투명도, 앞/뒤, 블록 위 흐리게, 삭제, 완료)
-    SettingsPanel.tsx     설정 패널 (시간 범위, 스냅, 윈도우 시작 시 실행)
+    SettingsPanel.tsx     설정 패널 (시간 범위, 스냅, 윈도우 시작 시 실행, 스티커 전부 지우기, 사용법 보기)
+    ConfirmDialog.tsx     "정말 …하시겠어요?" 확인 창. App이 confirmReq 하나를 들고, 패널들은 ask(req)로 요청
+    Tutorial.tsx          사용법 투어 (CSS 선택자로 요소를 찾아 스포트라이트, 첫 실행 때 한 번 + 설정에서)
     TimeInput.tsx         24시간 시간 입력칸 (normalizeTime)
-    ThemePanel.tsx        꾸미기 패널 (스타일, 팔레트 프리셋, 색 직접 고르기, Colorhunt 링크·HEX 붙여넣기, 내 테마 저장)
+    ThemePanel.tsx        테마 패널 (스타일, 팔레트 프리셋, 색 직접 고르기, Colorhunt 링크·HEX 붙여넣기,
+                          배경색·투명도·모서리, 글꼴, 내 테마 저장(스티커 포함 체크박스))
   hooks/
     useHistory.ts         실행 취소/다시 실행이 되는 상태
   lib/
     time.ts               시간 계산·표시 (formatTime, parseTime, snapTo, mondayOf, DAY_NAMES)
     layout.ts             겹치는 블록 나란히 배치 계산
+    fonts.ts              글꼴 선택지와 설치 여부 확인(fontInstalled: 캔버스 너비 비교)
     color.ts              색 계산 (HEX↔RGB↔HSL, 섞기, WCAG 대비, darkenUntil, Colorhunt 링크·색 코드 파싱)
     tasks.ts              할일 모델. 이번 주 상태(체크, 놓임, 지난 일)는 저장하지 않고 계산한다. 모든 수정은 여기 순수 함수로
-    storage.ts            저장 형식(SavedState v5), v1~v4 변환, Rust 저장 명령 호출, 스티커 파일 저장·읽기·정리
+    storage.ts            저장 형식(SavedState v6), v1~v5 변환, Rust 저장 명령 호출, 스티커 파일 저장·읽기·정리
 src-tauri/
   tauri.conf.json         창 설정 (테두리 없음, 투명, alwaysOnBottom, 980x600)
   capabilities/default.json  프론트에서 쓰는 창 API 권한 목록
@@ -94,6 +98,7 @@ src-tauri/
 - **색은 컴포넌트에 하드코딩하지 않는다.** 모든 색은 CSS 변수로만 쓴다.
   - 팔레트 변수: `--c-text`, `--c-sub`, `--c-accent`, `--c-surface`, `--b0`~`--b3`(블록 색). `themes.ts`의 `applyTheme()`가 설정한다.
   - 테마는 `ThemeSpec`(스타일 + 색 4개)으로 저장하고, 글자·강조·바탕색은 `resolvePalette()`가 매번 계산한다 (글자 대비 7 이상, 보조 글자 4 이상, 강조 3 이상, 블록 색은 바탕 대비 1.5 이상). 내장 프리셋만 `text`/`accent`를 직접 지정할 수 있고, 사용자가 색을 바꾸면 지정값은 빠진다.
+  - 사용자 지정 값: `--idle`(바탕화면 투명도), `--radius`, `--font`, `--c-on-accent`도 `applyTheme()`가 설정한다. 고정 중(`.is-pinned`)은 `--c-surface` 그대로 불투명.
   - 구조 변수: `--panel-bg`, `--line`, `--block-bg` 등. `App.css`에서 `:root[data-style="glass|paper"]`별로 팔레트 변수를 조합해 정의한다.
   - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입에 이름을 추가하고 `App.css`에 `:root[data-style="..."]` 블록 하나를 추가하면 되도록 유지한다.
 - **시간 표현**: 자정부터의 시간(소수). `9.5` = 09:30. 자정을 넘기면 24 이상으로 이어간다 (`25` = 다음 날 01:00). 표시할 때는 `formatTime()`을 쓴다.

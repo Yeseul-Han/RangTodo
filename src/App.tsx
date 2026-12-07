@@ -26,6 +26,8 @@ import { ThemePanel } from "./components/ThemePanel";
 import { StickerFrames, StickerLayer, seedStickerUrl, useStickerUrls } from "./components/Stickers";
 import { StickerBar } from "./components/StickerBar";
 import { SettingsPanel } from "./components/SettingsPanel";
+import { ConfirmDialog, type ConfirmRequest } from "./components/ConfirmDialog";
+import { Tutorial } from "./components/Tutorial";
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as autostartEnabled } from "@tauri-apps/plugin-autostart";
 import { SparkleLayer, useSparkles } from "./components/Sparkles";
 import { useHistory } from "./hooks/useHistory";
@@ -129,6 +131,10 @@ export default function App() {
   const closePanel = useCallback(() => setOpenPanel(null), []);
   /** null until known (or when not running inside Tauri) */
   const [autostart, setAutostart] = useState<boolean | null>(null);
+  /** The "정말 …?" popup, if one is open */
+  const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
+  const [tutorialSeen, setTutorialSeen] = useState(true);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const [listDrag, setListDrag] = useState<ListDrag | null>(null);
   const gridApi = useRef<GridApi | null>(null);
   const { bursts, spawn } = useSparkles();
@@ -158,6 +164,11 @@ export default function App() {
       if (s?.theme?.colors?.length === 4) setTheme(s.theme);
       if (Array.isArray(s?.themeSlots)) setThemeSlots(s.themeSlots);
       stickerHist.reset(Array.isArray(s?.stickers) ? s.stickers : []);
+      // First run (or first time since help existed): show the tutorial once.
+      if (!s?.tutorialSeen) {
+        setTutorialSeen(false);
+        setTutorialOpen(true);
+      }
       if (s) {
         // Clean up image files that no layout uses any more (Rust only removes old ones).
         const used = [...(s.stickers ?? []), ...(s.themeSlots ?? []).flatMap((t) => t.stickers ?? [])].map((x) => x.file);
@@ -177,11 +188,11 @@ export default function App() {
   useEffect(() => {
     if (!loaded) return;
     const t = setTimeout(
-      () => saveState({ version: 5, tasks, slots, grid, theme, themeSlots, stickers, locked, pinned, view, panel }),
+      () => saveState({ version: 6, tasks, slots, grid, theme, themeSlots, stickers, tutorialSeen, locked, pinned, view, panel }),
       SAVE_DELAY_MS,
     );
     return () => clearTimeout(t);
-  }, [loaded, tasks, slots, grid, theme, themeSlots, stickers, locked, pinned, view, panel]);
+  }, [loaded, tasks, slots, grid, theme, themeSlots, stickers, tutorialSeen, locked, pinned, view, panel]);
 
   // ---------- theme ----------
 
@@ -550,7 +561,7 @@ export default function App() {
 
   return (
     <div
-      className={`widget ${focused ? "is-focused" : ""} ${locked ? "is-locked" : ""} ${listDrag?.started ? "is-dragging" : ""} ${stickerMode ? "is-decorating" : ""}`}
+      className={`widget ${focused || pinned ? "is-focused" : ""} ${pinned ? "is-pinned" : ""} ${locked ? "is-locked" : ""} ${listDrag?.started ? "is-dragging" : ""} ${stickerMode ? "is-decorating" : ""}`}
       onDragOver={(e) => {
         if (!locked && e.dataTransfer.types.includes("Files")) {
           e.preventDefault();
@@ -588,6 +599,11 @@ export default function App() {
               <ChevronRight size={16} />
             </button>
           )}
+          {stickerMode && (
+            <span className="mode-badge" data-tauri-drag-region>
+              <StickerIcon size={12} /> 스티커 편집 중
+            </span>
+          )}
         </div>
         <div className="tools">
           <button
@@ -608,9 +624,10 @@ export default function App() {
           >
             <Archive size={16} />
           </button>
+          <span className="tool-group" data-tour="look">
           <button
             className={`icon-btn ${openPanel === "theme" ? "is-on" : ""}`}
-            title="꾸미기"
+            title="테마"
             data-theme-toggle
             onClick={() => togglePanel("theme")}
           >
@@ -618,12 +635,13 @@ export default function App() {
           </button>
           <button
             className={`icon-btn ${stickerMode ? "is-on" : ""}`}
-            title={locked ? "잠금 중에는 꾸밀 수 없어요" : stickerMode ? "스티커 편집 끝내기" : "스티커 꾸미기"}
+            title={locked ? "잠금 중에는 스티커를 고칠 수 없어요" : stickerMode ? "스티커 편집 끝내기" : "스티커"}
             disabled={locked}
-            onClick={() => (stickerMode ? exitStickerMode() : (setStickerMode(true), setSelectedId(null)))}
+            onClick={() => (stickerMode ? exitStickerMode() : (setStickerMode(true), setSelectedId(null), setOpenPanel(null)))}
           >
             <StickerIcon size={16} />
           </button>
+          </span>
           <button
             className={`icon-btn ${openPanel === "settings" ? "is-on" : ""}`}
             title="설정"
@@ -633,6 +651,7 @@ export default function App() {
             <SettingsIcon size={16} />
           </button>
           <button
+            data-tour="pin"
             className={`icon-btn ${pinned ? "is-on" : ""}`}
             title={pinned ? "고정 해제 (바탕화면으로)" : "다른 창 위에 고정"}
             onClick={togglePin}
@@ -676,10 +695,11 @@ export default function App() {
           todayIdx={todayIdx}
           locked={locked || stickerMode}
           open={panel.open}
-          width={panel.width}
+          width={view === "day" ? (panel.dayWidth ?? Math.round(window.innerWidth * 0.45)) : panel.width}
+          maxRatio={view === "day" ? 0.7 : 0.55}
           draggingId={listDrag?.started ? listDrag.id : null}
           onToggleOpen={() => setPanel((p) => ({ ...p, open: !p.open }))}
-          onResize={(width) => setPanel((p) => ({ ...p, width }))}
+          onResize={(width) => setPanel((p) => (view === "day" ? { ...p, dayWidth: width } : { ...p, width }))}
           onAdd={(title) => history.set((list) => T.addTask(list, title, list.length % 4))}
           onToggleDone={toggleDone}
           onDelete={deleteTask}
@@ -700,9 +720,7 @@ export default function App() {
             onDone={exitStickerMode}
           />
         ) : (
-          <span className="hint">
-            {locked ? "잠금 중 · 체크는 할 수 있어요" : "빈 칸을 끌어 추가 · 목록에서 끌어다 놓기 · 우클릭 메뉴"}
-          </span>
+          <span className="spacer" />
         )}
         <button className={`lock-btn ${locked ? "is-on" : ""}`} title={locked ? "잠금 해제" : "잠그기"} onClick={toggleLock}>
           {locked ? <Lock size={16} /> : <LockOpen size={16} />}
@@ -735,6 +753,24 @@ export default function App() {
             setToday(gridToday(g));
           }}
           onAutostart={toggleAutostart}
+          stickerCount={stickers.length}
+          locked={locked}
+          onClearStickers={() =>
+            setConfirmReq({
+              title: "스티커를 정말 다 지우시겠어요?",
+              message: `붙여 둔 스티커 ${stickers.length}개가 모두 사라져요. 저장해 둔 테마 안의 스티커는 그대로예요.`,
+              confirmLabel: "전부 지우기",
+              danger: true,
+              onConfirm: () => {
+                stickerHist.set([]);
+                setStickerSel(null);
+              },
+            })
+          }
+          onTutorial={() => {
+            setOpenPanel(null);
+            setTutorialOpen(true);
+          }}
           onClose={closePanel}
         />
       )}
@@ -746,6 +782,7 @@ export default function App() {
           onOverwrite={overwriteSlot}
           onLoad={loadSlot}
           onDelete={(id) => setSlots((list) => list.filter((x) => x.id !== id))}
+          ask={setConfirmReq}
           onClose={closePanel}
         />
       )}
@@ -755,11 +792,20 @@ export default function App() {
           spec={theme}
           slots={themeSlots}
           onChange={setTheme}
-          onSaveNew={(name) =>
-            setThemeSlots((list) => [...list, { id: crypto.randomUUID(), name, spec: theme, stickers, savedAt: Date.now() }])
+          stickerCount={stickers.length}
+          ask={setConfirmReq}
+          onSaveNew={(name, withStickers) =>
+            setThemeSlots((list) => [
+              ...list,
+              { id: crypto.randomUUID(), name, spec: theme, stickers: withStickers ? stickers : undefined, savedAt: Date.now() },
+            ])
           }
-          onOverwrite={(id) =>
-            setThemeSlots((list) => list.map((x) => (x.id === id ? { ...x, spec: theme, stickers, savedAt: Date.now() } : x)))
+          onOverwrite={(id, withStickers) =>
+            setThemeSlots((list) =>
+              list.map((x) =>
+                x.id === id ? { ...x, spec: theme, stickers: withStickers ? stickers : undefined, savedAt: Date.now() } : x,
+              ),
+            )
           }
           onLoad={(id) => {
             const slot = themeSlots.find((x) => x.id === id);
@@ -802,6 +848,17 @@ export default function App() {
           }}
           onUnplace={() => unplace(menuTask.id)}
           onDelete={() => deleteTask(menuTask.id)}
+        />
+      )}
+
+      {confirmReq && <ConfirmDialog req={confirmReq} onClose={() => setConfirmReq(null)} />}
+
+      {tutorialOpen && (
+        <Tutorial
+          onClose={() => {
+            setTutorialOpen(false);
+            setTutorialSeen(true);
+          }}
         />
       )}
 

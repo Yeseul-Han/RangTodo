@@ -13,6 +13,8 @@ interface Props {
   locked: boolean;
   open: boolean;
   width: number;
+  /** Largest share of the window the list may take */
+  maxRatio: number;
   /** Id of a task currently being dragged out of the list */
   draggingId: string | null;
   onToggleOpen: () => void;
@@ -62,7 +64,7 @@ export function TaskPanel(props: Props) {
   function onResizeMove(e: React.PointerEvent) {
     const r = resizeRef.current;
     if (!r || r.pointerId !== e.pointerId) return;
-    props.onResize(Math.round(Math.min(Math.max(r.right - e.clientX, PANEL_MIN), window.innerWidth * 0.55)));
+    props.onResize(Math.round(Math.min(Math.max(r.right - e.clientX, PANEL_MIN), window.innerWidth * props.maxRatio)));
   }
 
   return (

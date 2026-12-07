@@ -7,6 +7,11 @@ interface Props {
   autostart: boolean | null;
   onGrid: (g: GridSettings) => void;
   onAutostart: (on: boolean) => void;
+  stickerCount: number;
+  locked: boolean;
+  /** Asks for confirmation itself */
+  onClearStickers: () => void;
+  onTutorial: () => void;
   onClose: () => void;
 }
 
@@ -17,13 +22,14 @@ const SNAPS = [
 ];
 
 /** Grid range and snap, plus start-with-Windows. */
-export function SettingsPanel({ grid, autostart, onGrid, onAutostart, onClose }: Props) {
+export function SettingsPanel(props: Props) {
+  const { grid, autostart, onGrid, onAutostart, onClose, stickerCount, locked } = props;
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const close = (e: Event) => {
       const t = e.target as HTMLElement;
-      if (!ref.current?.contains(t) && !t.closest("[data-settings-toggle]")) onClose();
+      if (!ref.current?.contains(t) && !t.closest("[data-settings-toggle], [data-confirm]")) onClose();
     };
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("pointerdown", close, true);
@@ -103,6 +109,25 @@ export function SettingsPanel({ grid, autostart, onGrid, onAutostart, onClose }:
           onClick={() => onAutostart(!autostart)}
         >
           {autostart ? "윈도우 켤 때 같이 실행 · 켜짐" : "윈도우 켤 때 같이 실행 · 꺼짐"}
+        </button>
+      </div>
+
+      <div className="theme-section">
+        <div className="section-label">스티커</div>
+        <button
+          className="btn btn-danger-soft"
+          disabled={stickerCount === 0 || locked}
+          title={locked ? "잠금 중에는 지울 수 없어요" : undefined}
+          onClick={props.onClearStickers}
+        >
+          스티커 전부 지우기 {stickerCount > 0 && `(${stickerCount}개)`}
+        </button>
+      </div>
+
+      <div className="theme-section">
+        <div className="section-label">도움말</div>
+        <button className="btn" onClick={props.onTutorial}>
+          사용법 보기
         </button>
       </div>
     </div>

@@ -12,7 +12,8 @@
 }
 
 :root[data-style="glass"] {
-  --panel-bg: color-mix(in srgb, var(--c-surface) 38%, transparent);
+  /* --idle (idle opacity), --radius and --font come from the theme (themes.ts applyTheme) */
+  --panel-bg: color-mix(in srgb, var(--c-surface) var(--idle, 38%), transparent);
   --panel-bg-focus: color-mix(in srgb, var(--c-surface) 94%, transparent);
   --panel-border: color-mix(in srgb, var(--c-surface) 65%, transparent);
   --line: color-mix(in srgb, var(--c-surface) 55%, transparent);
@@ -20,12 +21,11 @@
   --block-bg: color-mix(in srgb, var(--c-surface) 62%, transparent);
   --block-border: 1px solid color-mix(in srgb, var(--c-surface) 85%, transparent);
   --btn-bg: color-mix(in srgb, var(--c-surface) 55%, transparent);
-  --radius: 12px;
   --block-radius: 8px;
 }
 
 :root[data-style="paper"] {
-  --panel-bg: color-mix(in srgb, var(--c-surface) 80%, transparent);
+  --panel-bg: color-mix(in srgb, var(--c-surface) var(--idle, 80%), transparent);
   --panel-bg-focus: var(--c-surface);
   --panel-border: color-mix(in srgb, var(--c-sub) 25%, transparent);
   --line: color-mix(in srgb, var(--c-sub) 16%, transparent);
@@ -33,7 +33,6 @@
   /* --block-bg for paper depends on each block's --bc, so it is set on .block below */
   --block-border: none;
   --btn-bg: color-mix(in srgb, var(--c-sub) 14%, var(--c-surface));
-  --radius: 14px;
   --block-radius: 0;
 }
 
@@ -71,7 +70,9 @@ button {
   overflow: hidden;
   transition: background-color 0.25s ease;
 }
+/* Opaque while in use, and always while pinned on top of other windows (must stay readable there) */
 .widget.is-focused { background: var(--panel-bg-focus); }
+.widget.is-pinned { background: var(--c-surface); }
 
 .topbar {
   display: flex;
@@ -375,7 +376,8 @@ button {
   background: var(--field-bg);
 }
 .btn:hover { filter: brightness(0.96); }
-.btn-primary { background: var(--c-accent); color: #fff; }
+.btn-primary { background: var(--c-accent); color: var(--c-on-accent); }
+.btn-danger-fill { background: #D9485F; color: #fff; }
 .btn-danger { color: #D9485F; background: transparent; padding-left: 4px; }
 
 /* ---------- Context menu ---------- */
@@ -592,7 +594,7 @@ button {
   border-left: 1px solid var(--line);
 }
 .panel-strip:hover { color: var(--c-text); }
-.strip-count { font-size: 10px; color: #fff; background: var(--c-accent); border-radius: 8px; padding: 0 5px; }
+.strip-count { font-size: 10px; color: var(--c-on-accent); background: var(--c-accent); border-radius: 8px; padding: 0 5px; }
 
 /* ---------- Dragging from the list ---------- */
 
@@ -781,3 +783,73 @@ button {
 .out-up { top: 2px; }
 .out-down { bottom: 2px; }
 .range-row select.field { flex: 1 1 0; }
+
+/* ---------- Confirm dialog, theme controls ---------- */
+
+.overlay-top { z-index: 40; }
+.confirm { width: min(300px, calc(100% - 32px)); }
+.confirm-title { font-size: 14px; font-weight: 600; line-height: 1.4; }
+.confirm-msg { font-size: 12px; color: var(--c-sub); line-height: 1.5; }
+
+.color-pick-sm { flex: 0 0 44px; }
+.slider-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--c-sub); }
+.slider-row > span:first-child { flex: 0 0 auto; min-width: 104px; }
+.slider-row input[type="range"] { flex: 1; accent-color: var(--c-accent); }
+.slider-val { flex: 0 0 34px; text-align: right; font-variant-numeric: tabular-nums; }
+.checkbox { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--c-sub); cursor: pointer; }
+.checkbox input { accent-color: var(--c-accent); }
+.checkbox.is-disabled { opacity: 0.6; cursor: default; }
+.btn-danger-soft { color: #D9485F; background: var(--field-bg); }
+.btn:disabled { opacity: 0.45; cursor: default; filter: none; }
+
+/* ---------- Sticker editing looks different ---------- */
+
+.tool-group { display: inline-flex; gap: 2px; }
+.widget.is-decorating { outline: 2px dashed var(--c-accent); outline-offset: -3px; }
+.mode-badge {
+  margin-left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--c-on-accent);
+  background: var(--c-accent);
+}
+.mode-badge svg { pointer-events: none; }
+
+/* ---------- Tutorial ---------- */
+
+.tour { position: fixed; inset: 0; z-index: 45; }
+.tour-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.35); border-radius: var(--radius); }
+.tour-spot {
+  position: absolute;
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px var(--c-accent), 0 0 0 9999px rgba(0, 0, 0, 0.35);
+  transition: left 0.25s, top 0.25s, width 0.25s, height 0.25s;
+  pointer-events: none;
+}
+.tour-card {
+  position: absolute;
+  left: 50%;
+  width: min(320px, calc(100% - 32px));
+  transform: translateX(-50%);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--pop-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+}
+.tour-card.is-top { top: 56px; }
+.tour-card.is-bottom { bottom: 56px; }
+.tour-card.is-left, .tour-card.is-right { top: 50%; bottom: auto; transform: translateY(-50%); }
+.tour-card.is-left { left: 24px; }
+.tour-card.is-right { left: auto; right: 24px; }
+.tour-step { font-size: 11px; color: var(--c-accent); font-weight: 600; }
+.tour-title { font-size: 15px; font-weight: 600; }
+.tour-body { font-size: 12.5px; line-height: 1.55; color: var(--c-text); margin-bottom: 4px; }

@@ -1,5 +1,5 @@
 import type { Palette, ThemeSpec, ThemeStyle } from "./types";
-import { contrast, darkenUntil, luminance, mix, toHsl } from "./lib/color";
+import { contrast, ensureContrast, isDark, luminance, mix, toHsl } from "./lib/color";
 
 export interface PalettePreset {
   id: string;
@@ -41,11 +41,12 @@ export const PAPER_THEME: ThemeSpec = presetSpec(PRESETS[1], "paper");
 
 /**
  * Turn four picked colors into everything the UI needs, keeping text readable:
- * - surface: white (glass) or warm paper, faintly tinted by the lightest color
- * - text: the darkest color, darkened until contrast ≥ 7 on the surface
+ * - surface: the custom background if set, else white (glass) or warm paper tinted by the lightest color
+ * - text: the darkest color (lightest on a dark background), pushed until contrast ≥ 7 on the surface
  * - sub: text faded toward the surface, but still ≥ 4 contrast
- * - accent: the most vivid color, darkened until ≥ 3 (white button text sits on it too)
- * - blocks: the four colors; ones too pale to see on the surface are darkened a little
+ * - accent: the most vivid color, pushed until ≥ 3 on the surface; onAccent = white or dark for labels on it
+ * - blocks: the four colors; ones too close to the surface are pushed a little
+ * Hand-tuned preset text/accent only apply on the derived background.
  */
 export function resolvePalette(spec: ThemeSpec): Palette {
   const cols = spec.colors;
@@ -53,8 +54,10 @@ export function resolvePalette(spec: ThemeSpec): Palette {
   const lightest = byLum[3];
   const darkest = byLum[0];
 
-  const surface = spec.style === "paper" ? mix(lightest, PAPER_BASE, 0.1) : mix(lightest, WHITE, 0.05);
-  const text = spec.text ?? darkenUntil(darkest, surface, 7, 0.45);
+  const surface = spec.bg ?? (spec.style === "paper" ? mix(lightest, PAPER_BASE, 0.1) : mix(lightest, WHITE, 0.05));
+  const hints = !spec.bg;
+  const dark = isDark(surface);
+  const text = (hints && spec.text) || ensureContrast(dark ? lightest : darkest, surface, 7, 0.45);
 
   let sub = text;
   for (let t = 0.4; t >= 0; t -= 0.05) {
@@ -66,12 +69,20 @@ export function resolvePalette(spec: ThemeSpec): Palette {
   }
 
   const vivid = [...cols].sort((a, b) => score(b) - score(a))[0];
-  const accent = spec.accent ?? darkenUntil(vivid, WHITE, 3);
+  const accent = (hints && spec.accent) || ensureContrast(vivid, dark ? surface : WHITE, 3);
+  const onAccent = contrast(WHITE, accent) >= 3 ? WHITE : "#1A1A1A";
 
-  const blocks = cols.map((c) => (contrast(c, surface) < 1.5 ? darkenUntil(c, surface, 1.5) : c)) as Palette["blocks"];
+  const blocks = cols.map((c) => (contrast(c, surface) < 1.5 ? ensureContrast(c, surface, 1.5) : c)) as Palette["blocks"];
 
-  return { text, sub, accent, surface, blocks };
+  return { text, sub, accent, surface, blocks, onAccent };
 }
+
+/** Background opacity while idle on the desktop, per style, when the theme doesn't set one. */
+export const DEFAULT_IDLE: Record<ThemeStyle, number> = { glass: 0.38, paper: 0.8 };
+/** Corner radius per style, when the theme doesn't set one. */
+export const DEFAULT_RADIUS: Record<ThemeStyle, number> = { glass: 12, paper: 14 };
+
+const BASE_FONT = '"Pretendard", "Segoe UI Variable", "Segoe UI", "Malgun Gothic", sans-serif';
 
 /** How good a color is as a highlight: saturated, not too light or dark. */
 function score(hex: string) {
@@ -83,10 +94,16 @@ function score(hex: string) {
 export function applyTheme(spec: ThemeSpec) {
   const root = document.documentElement;
   const p = resolvePalette(spec);
+  const set = (k: string, v: string) => root.style.setProperty(k, v);
   root.dataset.style = spec.style;
-  root.style.setProperty("--c-text", p.text);
-  root.style.setProperty("--c-sub", p.sub);
-  root.style.setProperty("--c-accent", p.accent);
-  root.style.setProperty("--c-surface", p.surface);
-  p.blocks.forEach((c, i) => root.style.setProperty(`--b${i}`, c));
+  root.dataset.dark = isDark(p.surface) ? "1" : "0";
+  set("--c-text", p.text);
+  set("--c-sub", p.sub);
+  set("--c-accent", p.accent);
+  set("--c-on-accent", p.onAccent);
+  set("--c-surface", p.surface);
+  p.blocks.forEach((c, i) => set(`--b${i}`, c));
+  set("--idle", `${Math.round((spec.idle ?? DEFAULT_IDLE[spec.style]) * 100)}%`);
+  set("--radius", `${spec.radius ?? DEFAULT_RADIUS[spec.style]}px`);
+  set("--font", spec.font ? `"${spec.font}", ${BASE_FONT}` : BASE_FONT);
 }

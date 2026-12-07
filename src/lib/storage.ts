@@ -15,7 +15,10 @@ export interface RoutineSlot {
 
 export interface PanelState {
   open: boolean;
+  /** List width in the week view (px) */
   width: number;
+  /** List width in the day view (px); the day view gives the list more room. Unset = 45% of the window */
+  dayWidth?: number;
 }
 
 /**
@@ -23,13 +26,15 @@ export interface PanelState {
  * Bump `version` on breaking changes and add a step to migrate().
  */
 export interface SavedState {
-  version: 5;
+  version: 6;
   tasks: Task[];
   slots: RoutineSlot[];
   grid: GridSettings;
   theme: ThemeSpec;
   themeSlots: ThemeSlot[];
   stickers: Sticker[];
+  /** The first-run tutorial was shown (or skipped) */
+  tutorialSeen: boolean;
   locked: boolean;
   pinned: boolean;
   view: ViewMode;
@@ -52,6 +57,7 @@ const routineFrom = (b: Block): Task => ({
  *                  current week only become one-offs for this week; other overrides are dropped.
  * v4 (2026-12-07): `themeId` → `theme` (style + 4 colors) and saved `themeSlots`.
  * v5 (2026-12-07): `stickers`; theme slots may carry `stickers` too.
+ * v6 (2026-12-07): `tutorialSeen`; ThemeSpec may carry bg / idle / radius / font; panel.dayWidth.
  */
 function migrate(raw: Record<string, unknown>): Partial<SavedState> {
   let data = raw as Record<string, any>;
@@ -79,6 +85,9 @@ function migrate(raw: Record<string, unknown>): Partial<SavedState> {
   }
   if (data.version === 4) {
     data = { ...data, version: 5, stickers: [] };
+  }
+  if (data.version === 5) {
+    data = { ...data, version: 6, tutorialSeen: false };
   }
   return data as Partial<SavedState>;
 }

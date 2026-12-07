@@ -72,6 +72,24 @@ export function darkenUntil(color: string, bg: string, min: number, maxSat = 1):
 }
 
 /**
+ * Move the lightness (keeping hue) away from the background until `color` reaches `min` contrast:
+ * darker on light backgrounds, lighter on dark ones.
+ */
+export function ensureContrast(color: string, bg: string, min: number, maxSat = 1): string {
+  const lighten = luminance(bg) < 0.18;
+  let [h, s, l] = toHsl(color);
+  s = Math.min(s, maxSat);
+  let c = fromHsl(h, s, l);
+  while (contrast(c, bg) < min && l > 0 && l < 1) {
+    l = lighten ? Math.min(1, l + 0.02) : Math.max(0, l - 0.02);
+    c = fromHsl(h, s, l);
+  }
+  return c;
+}
+
+export const isDark = (hex: string) => luminance(hex) < 0.18;
+
+/**
  * Pull hex colors out of whatever the user pasted:
  * a Colorhunt link (colorhunt.co/palette/222831393e4600adb5eeeeee), or codes like "#F8B195, F67280".
  * Returns null unless exactly 4 colors can be found.

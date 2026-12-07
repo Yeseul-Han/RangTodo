@@ -50,6 +50,8 @@ export interface Palette {
   surface: string;
   /** Four block colors, Colorhunt-style */
   blocks: [string, string, string, string];
+  /** Text color that reads on top of the accent (button labels) */
+  onAccent: string;
 }
 
 /**
@@ -64,6 +66,14 @@ export interface ThemeSpec {
   accent?: string;
   /** Built-in palette this came from, if unchanged */
   presetId?: string;
+  /** Custom background color; unset = derived from the palette and style */
+  bg?: string;
+  /** Background opacity while idle on the desktop, 0.1–1; unset = the style's default */
+  idle?: number;
+  /** Corner radius in px; unset = the style's default */
+  radius?: number;
+  /** Font family name; unset = the default stack */
+  font?: string;
 }
 
 /**
