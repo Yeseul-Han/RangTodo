@@ -65,6 +65,7 @@ function stickerLabel(c: { week: number; day: number; fold: number }) {
 const lookOf = (s: ThemeSpec) => ({
   bg: s.bg,
   textColor: s.textColor,
+  outline: s.outline,
   idle: s.idle,
   radius: s.radius,
   font: s.font,
@@ -347,6 +348,23 @@ export function ThemePanel(props: Props) {
           <button className={`toggle ${spec.bg === presetBg ? "is-on" : ""}`} onClick={() => onChange({ ...spec, bg: presetBg })} data-tip="팔레트 기본색">
             기본
           </button>
+        </div>
+        <div className="row">
+          <span className="row-label">글자 테두리</span>
+          {([
+            [undefined, "자동", "필요할 때만"],
+            ["on", "켜기", "늘 테두리"],
+            ["off", "끄기", "테두리 없음"],
+          ] as const).map(([v, label, tip]) => (
+            <button
+              key={label}
+              className={`toggle ${spec.outline === v ? "is-on" : ""}`}
+              onClick={() => onChange({ ...spec, outline: v })}
+              data-tip={tip}
+            >
+              {label}
+            </button>
+          ))}
         </div>
         <label className="slider-row">
           <span>투명도</span>

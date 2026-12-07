@@ -111,7 +111,7 @@ src-tauri/
   - 사용자 지정 값: `--idle`(배경 불투명도, 테마 패널에서 조절, 모든 스타일. 유리 기본 0%, CSS엔 최소 1%), `ThemeSpec.textColor`(사용자 글자색, 대비 보정 없이 그대로), `--radius`, `--font`, `--c-on-accent`도 `applyTheme()`가 설정한다. 0.75 미만이면 위젯에 `is-sheer`(글자 테두리).
   - 구조 변수: `--panel-bg`, `--line`, `--block-bg` 등. `App.css`에서 `:root[data-style="glass|paper"]`별로 팔레트 변수를 조합해 정의한다.
   - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입, `STYLES`, `STYLE_PRESETS`, `DEFAULT_IDLE`/`ROUND_RADIUS`/`DEFAULT_ROUND`, `TEXT_CONTRAST`에 넣고 `App.css`에 `:root[data-style="..."]` 블록을 추가한다.
-  - 글자색은 세 벌: `--c-text/--c-sub`(위젯 위, 사진+가림 기준 `backdrop`), `--pop-text/--pop-sub`(팝업·입력칸·툴팁, 배경색 기준), `--block-text/--block-sub`(블록 안). 팝업류는 App.css에서 `--c-text`를 `--pop-text`로 덮어쓴다. **새 팝업 요소를 만들면 그 목록(.panel, .dialog, .menu, .field …)에 넣는다.** 대비가 모자라면 `data-halo`로 글자 테두리.
+  - 글자색은 세 벌: `--c-text/--c-sub`(위젯 위, 사진+가림 기준 `backdrop`), `--pop-text/--pop-sub`(팝업·입력칸·툴팁, 배경색 기준), `--block-text/--block-sub`(블록 안). 팝업류는 App.css에서 `--c-text`를 `--pop-text`로 덮어쓴다. **새 팝업 요소를 만들면 그 목록(.panel, .dialog, .menu, .field …)에 넣는다.** 대비가 모자라면 `data-halo`로 글자 테두리. `ThemeSpec.outline`("on"/"off", 없으면 자동)이 이를 덮어쓰고 `data-outline="off"`면 은은한 빛도 끈다. 테두리 색은 팔레트의 가장 어두운/밝은 색.
   - 팝 스타일 블록 글자색은 `--b0-on`~`--b3-on`(블록 색 위에서 흰색/검정 중 대비 좋은 쪽).
   - 체크 원·블록 왼쪽 줄은 `--bk`(목록 = `--bN-w`, 블록 = `--bN-k`, 무채색만 대비 3.5로 밈)와 체크 표시색 `--bk-on`. 블록 채우기(팝·종이)는 계속 `--bc`.
   - `--btn-bg`(버튼·칩·호버 바탕): 유리·투명 위젯에선 글자색 덧칠, 팝업 안은 팝업 글자색 기준으로 다시 정의.
@@ -155,6 +155,7 @@ src-tauri/
 - 현재 바탕화면 층 모드는 Win+D(바탕화면 보기)에 같이 숨겨진다. 완전히 바탕화면에 붙이려면 WorkerW 방식이 필요하다 (로드맵 참고).
 - PowerShell로 스크린샷을 찍을 때 DPI 인식을 켜지 않으면 좌표가 어긋나 잘린다.
 - 버튼에 기본 안쪽 여백(1px 6px)이 남아 있다. 너비를 줄인 아이콘 버튼은 `padding: 0`이 없으면 아이콘이 한쪽으로 밀린다.
+- 높이 제한(max-height)된 세로 flex 목록의 항목은 `flex: none`이 없으면 찌그러져 글자가 반쯤 잘린다 (글꼴 목록).
 - `<input type="time">`은 OS 언어 설정을 따라 "03:00 PM"처럼 보인다. 값 자체는 항상 "HH:MM" 24시간 형식이다.
 - 저장 형식을 바꾸면 `SavedState.version`을 올리고 불러올 때 이전 버전을 변환한다. 사용자의 기존 시간표를 날리면 안 된다.
 - 웹뷰 기본 우클릭 메뉴(새로고침·검사)는 `App.tsx`에서 전역으로 막는다.

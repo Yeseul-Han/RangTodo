@@ -161,8 +161,11 @@ export function resolvePalette(spec: ThemeSpec, under?: Under): Palette {
   // then the widget text gets an outline in the opposite tone.
   // (A color the user picked only gets one when it really doesn't read, below 4.5.)
   // A busy desktop behind (light and dark patches) also gets the outline: one color can't read on both.
-  const halo =
-    contrast(text, backdrop) < (spec.textColor ? 4.5 : 7) || (under?.busy && !spec.image) ? (isDark(text) ? WHITE : INK) : null;
+  // Outline color from the palette (7.23): its darkest color under light text, its lightest under dark text,
+  // pushed until it stands apart from the text
+  const outlineColor = ensureContrast(isDark(text) ? lightest : darkest, text, 4.5);
+  const needed = contrast(text, backdrop) < (spec.textColor ? 4.5 : 7) || (under?.busy && !spec.image);
+  const halo = spec.outline === "off" ? null : spec.outline === "on" || needed ? outlineColor : null;
 
   return { text, sub, accent, surface, blocks, listInk, blockInk, onAccent, backdrop, popText, popSub, blockText, blockSub, halo };
 }
@@ -212,9 +215,11 @@ export function applyTheme(spec: ThemeSpec, under?: Under) {
   set("--c-on-accent", p.onAccent);
   set("--c-surface", p.surface);
   // Soft glow behind text on a see-through widget: the opposite tone of the text
-  set("--halo", isDark(p.text) ? mix(p.surface, WHITE, 0.6) : mix(p.surface, INK, 0.6));
+  set("--halo", p.halo ?? (isDark(p.text) ? mix(p.surface, WHITE, 0.6) : mix(p.surface, INK, 0.6)));
   set("--outline", p.halo ?? p.backdrop);
   root.dataset.halo = p.halo ? "1" : "0";
+  // "off": no outline and no soft glow either
+  root.dataset.outline = spec.outline ?? "auto";
   set("--pop-text", p.popText);
   set("--pop-sub", p.popSub);
   set("--block-text", p.blockText);

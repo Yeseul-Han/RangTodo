@@ -101,6 +101,7 @@ button {
 }
 /* See-through sheet: button / chip fills follow the text color, not the sheet color, so text inside stays readable */
 .widget.is-sheer { --btn-bg: color-mix(in srgb, var(--c-text) 13%, transparent); }
+:root[data-outline="off"] .widget { text-shadow: none; }
 .widget.is-sheer .field, .widget.is-sheer .panel, .widget.is-sheer .dialog, .widget.is-sheer .menu { text-shadow: none; }
 
 .topbar {
@@ -1011,7 +1012,7 @@ button {
 .search-field svg { position: absolute; left: 8px; color: var(--c-sub); pointer-events: none; }
 .search-field .field { flex: 1; padding-left: 26px; }
 .font-list { display: flex; flex-direction: column; max-height: 168px; overflow-y: auto; scrollbar-width: thin; }
-.font-item { text-align: left; padding: 5px 8px; font-size: calc(14px * var(--fs, 1)); border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.font-item { flex: none; line-height: 1.5; text-align: left; padding: 5px 8px; font-size: calc(14px * var(--fs, 1)); border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .font-item:hover, .font-item.is-on { background: var(--field-bg); }
 .font-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .help-btn.is-on { color: var(--c-accent); }

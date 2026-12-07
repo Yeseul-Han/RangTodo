@@ -86,6 +86,8 @@ export interface ThemeSpec {
   bg?: string;
   /** Text color the user picked, used as is (no contrast push); unset = automatic */
   textColor?: string;
+  /** Outline around the widget's text: unset = automatic (only where it is needed), "on" = always, "off" = never */
+  outline?: "on" | "off";
   /** Background opacity, 0–1; unset = the style's default */
   idle?: number;
   /** Corner radius in px (0 = square); unset = the style's default */
