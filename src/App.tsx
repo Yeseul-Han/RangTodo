@@ -51,7 +51,7 @@ import {
 } from "./lib/storage";
 import * as T from "./lib/tasks";
 import { DAY_NAMES, clamp, mondayOf, setClock12 } from "./lib/time";
-import { BG_PRESETS, isPresetImage, useImageUrl } from "./lib/backgrounds";
+import { BG_PRESETS, averageColor, isPresetImage, useImageUrl } from "./lib/backgrounds";
 import type { Block, DayIndex, GridSettings, Sticker, Task, ThemeSlot, ThemeSpec } from "./types";
 import "./App.css";
 
@@ -204,6 +204,15 @@ export default function App() {
 
   const isSheer = opacityOf(theme) < SHEER_BELOW;
   const bgUrl = useImageUrl(theme.image);
+  // Pictures picked before 7.12 have no average color yet: measure once so automatic text can use it.
+  useEffect(() => {
+    if (!bgUrl || theme.imageTone) return;
+    let alive = true;
+    averageColor(bgUrl).then((tone) => alive && setTheme((t) => (t.image === theme.image ? { ...t, imageTone: tone } : t)));
+    return () => {
+      alive = false;
+    };
+  }, [bgUrl, theme.image, theme.imageTone]);
   const bgCredit = bgUrl ? BG_PRESETS.find((b) => theme.image === `preset:${b.id}`)?.credit : undefined;
   const listOnly = !!panel.listOnly;
 

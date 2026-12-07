@@ -64,6 +64,7 @@ export const PRESETS: PalettePreset[] = Object.values(STYLE_PRESETS).flat();
 
 const PAPER_BASE = "#FBF7F0";
 const WHITE = "#FFFFFF";
+const INK = "#0A0A0C";
 
 /** A palette applied to a style. Keeps nothing else: callers add font etc. */
 export function presetSpec(p: PalettePreset, style: ThemeStyle): ThemeSpec {
@@ -101,19 +102,44 @@ export function resolvePalette(spec: ThemeSpec): Palette {
   const hints = (spec.bg ?? undefined) === preset?.bg;
   const dark = isDark(surface);
   const need = TEXT_CONTRAST[spec.style];
-  const text =
-    spec.textColor ??
-    (hints && spec.text && contrast(spec.text, surface) >= need.text ? spec.text : undefined) ??
-    ensureContrast(dark ? lightest : darkest, surface, need.text, 0.45);
 
-  let sub = text;
-  for (let t = 0.4; t >= 0; t -= 0.05) {
-    const c = mix(surface, text, t);
-    if (contrast(c, surface) >= need.sub) {
-      sub = c;
-      break;
+  // What the widget's own text actually sits on: the sheet color, or a photo seen through the sheet-color veil.
+  const veil = spec.imageVeil ?? DEFAULT_VEIL;
+  const backdrop = spec.image && spec.imageTone ? mix(surface, spec.imageTone, veil) : surface;
+
+  /** Readable text for a background: the palette's darkest (or lightest) color pushed to the style's contrast */
+  const autoText = (bg: string) => {
+    if (hints && spec.text && contrast(spec.text, bg) >= need.text) return spec.text;
+    const c = ensureContrast(isDark(bg) ? lightest : darkest, bg, need.text, 0.45);
+    // Unreachable target (mid-tone background): plain white or black, whichever reads better
+    if (contrast(c, bg) >= need.text) return c;
+    const best = contrast(WHITE, bg) >= contrast(INK, bg) ? WHITE : INK;
+    return contrast(best, bg) > contrast(c, bg) ? best : c;
+  };
+  /** Secondary text: faded toward the background. Auto colors keep ≥ need.sub; a picked color is just softened. */
+  const subOf = (text: string, bg: string, picked: boolean) => {
+    if (picked) return mix(text, bg, 0.68);
+    for (let t = 0.4; t >= 0; t -= 0.05) {
+      const c = mix(bg, text, t);
+      if (contrast(c, bg) >= need.sub) return c;
     }
-  }
+    return text;
+  };
+  /** A picked color where it reads (≥ 4.5), else automatic */
+  const pickedOr = (bg: string) => (spec.textColor && contrast(spec.textColor, bg) >= 4.5 ? spec.textColor : undefined);
+
+  // On the widget: the user's color as is, else automatic against the backdrop
+  const text = spec.textColor ?? autoText(backdrop);
+  const sub = subOf(text, backdrop, !!spec.textColor);
+  // Popups (panels, dialogs, menus, fields, tooltips) are solid sheet color
+  const popPicked = pickedOr(surface);
+  const popText = popPicked ?? autoText(surface);
+  const popSub = subOf(popText, surface, !!popPicked);
+  // Inside blocks: glass blocks are a sheet-color film over the backdrop; paper blocks are close to the sheet
+  const blockBg = spec.style === "glass" ? mix(surface, backdrop, 0.62) : surface;
+  const blockPicked = pickedOr(blockBg);
+  const blockText = blockPicked ?? (contrast(text, blockBg) >= need.text ? text : autoText(blockBg));
+  const blockSub = subOf(blockText, blockBg, !!blockPicked);
 
   const vivid = [...cols].sort((a, b) => score(b) - score(a))[0];
   const accent = (hints && spec.accent) || ensureContrast(vivid, dark ? surface : WHITE, 3);
@@ -121,7 +147,12 @@ export function resolvePalette(spec: ThemeSpec): Palette {
 
   const blocks = cols.map((c) => (contrast(c, surface) < 1.5 ? ensureContrast(c, surface, 1.5) : c)) as Palette["blocks"];
 
-  return { text, sub, accent, surface, blocks, onAccent };
+  // A mid-tone backdrop (e.g. a gray-ish photo) caps contrast near 4.6 for any color:
+  // then the widget text gets an outline in the opposite tone.
+  // (A color the user picked only gets one when it really doesn't read, below 4.5.)
+  const halo = contrast(text, backdrop) < (spec.textColor ? 4.5 : 7) ? (isDark(text) ? WHITE : INK) : null;
+
+  return { text, sub, accent, surface, blocks, onAccent, backdrop, popText, popSub, blockText, blockSub, halo };
 }
 
 /** Background opacity per style when the theme doesn't set one. Glass starts fully clear. */
@@ -156,6 +187,13 @@ export function applyTheme(spec: ThemeSpec) {
   set("--c-accent", p.accent);
   set("--c-on-accent", p.onAccent);
   set("--c-surface", p.surface);
+  set("--halo", p.backdrop);
+  set("--outline", p.halo ?? p.backdrop);
+  root.dataset.halo = p.halo ? "1" : "0";
+  set("--pop-text", p.popText);
+  set("--pop-sub", p.popSub);
+  set("--block-text", p.blockText);
+  set("--block-sub", p.blockSub);
   p.blocks.forEach((c, i) => {
     set(`--b${i}`, c);
     // Text on a solid block of this color (pop style)

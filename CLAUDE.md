@@ -106,6 +106,7 @@ src-tauri/
   - 구조 변수: `--panel-bg`, `--line`, `--block-bg` 등. `App.css`에서 `:root[data-style="glass|paper"]`별로 팔레트 변수를 조합해 정의한다.
   - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입, `STYLES`, `STYLE_PRESETS`, `DEFAULT_IDLE`/`ROUND_RADIUS`/`DEFAULT_ROUND`, `TEXT_CONTRAST`에 넣고 `App.css`에 `:root[data-style="..."]` 블록을 추가한다.
   - 모서리: `ThemeSpec.radius` 0 = 네모(샤프), 그 외 = 둥글게. `applyTheme`이 `<html data-sharp>`를 붙이고 CSS가 버튼·패널 모서리를 3px로 줄인다.
+  - 글자색은 세 벌: `--c-text/--c-sub`(위젯 위, 사진+가림 기준 `backdrop`), `--pop-text/--pop-sub`(팝업·입력칸·툴팁, 배경색 기준), `--block-text/--block-sub`(블록 안). 팝업류는 App.css에서 `--c-text`를 `--pop-text`로 덮어쓴다. **새 팝업 요소를 만들면 그 목록(.panel, .dialog, .menu, .field …)에 넣는다.** 대비가 모자라면 `data-halo`로 글자 테두리.
   - 팝 스타일 블록 글자색은 `--b0-on`~`--b3-on`(블록 색 위에서 흰색/검정 중 대비 좋은 쪽).
 - **시간 표시**: 화면에는 `formatTime`/`formatRange`, 입력칸 값·저장에는 `formatHHMM`(항상 "HH:MM"). `GridSettings.clock12`가 오전/오후 표시.
 - **배경 사진**: `ThemeSpec.image` = "preset:<id>" 또는 스티커 폴더 파일 이름, `imageVeil` = 바탕색 덮기. `.widget-bg`(App)가 그리고 투명도(`--idle`)를 따른다. 파일 정리(prune) 때 테마·내 테마의 사진 파일도 남긴다.

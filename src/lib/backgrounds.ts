@@ -135,33 +135,6 @@ export const BG_PRESETS: BackgroundPreset[] = [
     },
   },
   {
-    id: "aurora",
-    name: "오로라",
-    bg: "#071A1F",
-    paint: (c, w, h, rnd) => {
-      vertical(c, w, h, [
-        [0, "#020812"],
-        [1, "#06222A"],
-      ]);
-      stars(c, w, h, rnd, 1400, 0, h * 0.7);
-      c.globalCompositeOperation = "screen";
-      for (let i = 0; i < 260; i++) {
-        const x = (i / 260) * w;
-        const top = h * (0.12 + 0.12 * Math.sin(i / 23) + 0.05 * Math.sin(i / 7));
-        const len = h * (0.25 + 0.2 * rnd());
-        const g = c.createLinearGradient(0, top, 0, top + len);
-        const col = rnd() < 0.2 ? "122,90,255" : "60,255,170";
-        g.addColorStop(0, `rgba(${col},0)`);
-        g.addColorStop(0.7, `rgba(${col},0.10)`);
-        g.addColorStop(1, `rgba(${col},0)`);
-        c.fillStyle = g;
-        c.fillRect(x, top, w / 200, len);
-      }
-      c.globalCompositeOperation = "source-over";
-      hills(c, w, h, rnd, h * 0.86, 10, "#01080A");
-    },
-  },
-  {
     id: "dusk",
     name: "노을",
     bg: "#3A2140",

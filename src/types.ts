@@ -52,6 +52,16 @@ export interface Palette {
   blocks: [string, string, string, string];
   /** Text color that reads on top of the accent (button labels) */
   onAccent: string;
+  /** What the widget's text sits on: surface, or the photo under the surface-color veil */
+  backdrop: string;
+  /** Text in popups (panels, dialogs, menus, fields, tooltips), which are solid surface */
+  popText: string;
+  popSub: string;
+  /** Text inside blocks (glass/paper; pop blocks use --bN-on) */
+  blockText: string;
+  blockSub: string;
+  /** Outline color for widget text when no color reads well enough on the backdrop; null = not needed */
+  halo: string | null;
 }
 
 /**
@@ -80,6 +90,8 @@ export interface ThemeSpec {
   image?: string;
   /** How much of the sheet color covers the picture, 0–0.9; unset = 0.3 */
   imageVeil?: number;
+  /** Average color of the picture, so automatic text can account for it */
+  imageTone?: string;
 }
 
 /**

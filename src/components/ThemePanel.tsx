@@ -5,7 +5,7 @@ import { BG_PRESETS, averageColor, presetImageUrl, useImageUrl, isPresetImage } 
 import { saveStickerFile, stickerExt } from "../lib/storage";
 import { DEFAULT_VEIL, PRESETS, ROUND_RADIUS, STYLES, STYLE_PRESETS, isRounded, opacityOf, presetSpec, resolvePalette } from "../themes";
 import { listFonts, type FontOption } from "../lib/fonts";
-import { parsePaletteInput } from "../lib/color";
+import { luminance } from "../lib/color";
 import type { AskConfirm } from "./ConfirmDialog";
 
 interface Props {
@@ -88,10 +88,32 @@ export function ThemePanel(props: Props) {
   const imageRef = useRef<HTMLInputElement>(null);
   const imageCredit = BG_PRESETS.find((b) => spec.image === `preset:${b.id}`)?.credit;
 
-  /** Pictures want to be seen: opacity goes up to at least 90% when one is picked. */
-  function setImage(image: string | undefined, bg?: string) {
-    if (!image) return onChange({ ...spec, image: undefined, imageVeil: undefined });
-    onChange({ ...spec, image, bg: bg ?? spec.bg, textColor: undefined, idle: Math.max(opacityOf(spec), 0.9) });
+  /**
+   * Pick a background picture. Pictures want to be seen, so opacity goes up to at least 90%; the sheet color
+   * is set to one that suits the picture, and text goes back to automatic (it then follows picture + veil).
+   * "없음" puts the look back to the palette's own defaults.
+   */
+  function setImage(image: string | undefined, bg?: string, tone?: string) {
+    if (!image) {
+      return onChange({
+        ...spec,
+        image: undefined,
+        imageVeil: undefined,
+        imageTone: undefined,
+        textColor: undefined,
+        bg: presetBg,
+        idle: undefined,
+      });
+    }
+    onChange({ ...spec, image, imageTone: tone, bg: bg ?? spec.bg, textColor: undefined, idle: Math.max(opacityOf(spec), 0.9) });
+  }
+
+  async function pickPreset(id: string, bg: string) {
+    try {
+      setImage(`preset:${id}`, bg, await averageColor(await presetImageUrl(id)));
+    } catch (e) {
+      console.error(e);
+    }
   }
 
   async function pickImage(file: File) {
@@ -103,7 +125,8 @@ export function ThemePanel(props: Props) {
       const avg = await averageColor(url);
       URL.revokeObjectURL(url);
       const name = await saveStickerFile(bytes, ext);
-      setImage(name, avg);
+      // Your own photo: a clean white or charcoal sheet, whichever suits its brightness
+      setImage(name, luminance(avg) > 0.3 ? "#FFFFFF" : "#17181D", avg);
     } catch (e) {
       console.error(e);
       setNotice({ text: "사진을 넣지 못했어요.", error: true });
@@ -133,7 +156,6 @@ export function ThemePanel(props: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const allSlotsRef = useRef(false);
   allSlotsRef.current = allSlots;
-  const [paste, setPaste] = useState("");
   const [name, setName] = useState("");
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
 
@@ -159,18 +181,6 @@ export function ThemePanel(props: Props) {
     const colors = [...spec.colors] as ThemeSpec["colors"];
     colors[i] = hex.toUpperCase();
     onChange({ style: spec.style, colors, ...lookOf(spec) });
-  }
-
-  function applyPaste(text = paste) {
-    if (!text.trim()) return;
-    const colors = parsePaletteInput(text);
-    if (!colors) {
-      setNotice({ text: "색 4개를 찾지 못했어요. Colorhunt 링크나 #RRGGBB 4개를 넣어 주세요.", error: true });
-      return;
-    }
-    onChange({ style: spec.style, colors: colors as ThemeSpec["colors"], ...lookOf(spec) });
-    setPaste("");
-    setNotice({ text: "적용했어요" });
   }
 
   function saveNew() {
@@ -221,13 +231,13 @@ export function ThemePanel(props: Props) {
           {s.stickers?.length ? ` · 스티커 ${s.stickers.length}개` : ""}
         </div>
       </div>
-      <button className="chip" onClick={() => onLoad(s.id)} data-tip="이 테마로">
+      <button className="chip tip-left" onClick={() => onLoad(s.id)} data-tip="이 테마 불러오기">
         <Download size={13} /> 불러오기
       </button>
-      <button className="chip" onClick={() => act(s.id, "overwrite")} data-tip="지금 테마로 덮어쓰기">
+      <button className="chip tip-left" onClick={() => act(s.id, "overwrite")} data-tip="지금 테마로 덮어쓰기">
         <Save size={13} />
       </button>
-      <button className="chip chip-danger" onClick={() => act(s.id, "delete")} data-tip="삭제">
+      <button className="chip chip-danger tip-left" onClick={() => act(s.id, "delete")} data-tip="삭제">
         <Trash2 size={13} />
       </button>
     </div>
@@ -319,25 +329,6 @@ export function ThemePanel(props: Props) {
             </label>
           ))}
         </div>
-        <div className="row">
-          <input
-            className="field"
-            placeholder="Colorhunt 링크나 색 코드 4개"
-            value={paste}
-            onChange={(e) => setPaste(e.target.value)}
-            onPaste={(e) => {
-              const text = e.clipboardData.getData("text");
-              if (parsePaletteInput(text)) {
-                e.preventDefault();
-                applyPaste(text);
-              }
-            }}
-            onKeyDown={(e) => e.key === "Enter" && applyPaste()}
-          />
-          <button className="btn" onClick={() => applyPaste()}>
-            적용
-          </button>
-        </div>
       </div>
 
       <div className="theme-section">
@@ -392,7 +383,7 @@ export function ThemePanel(props: Props) {
               key={b.id}
               className={`image-pick ${spec.image === `preset:${b.id}` ? "is-on" : ""}`}
               style={thumbs[b.id] ? { backgroundImage: `url("${thumbs[b.id]}")` } : undefined}
-              onClick={() => setImage(`preset:${b.id}`, b.bg)}
+              onClick={() => pickPreset(b.id, b.bg)}
               data-tip={b.name}
             />
           ))}
