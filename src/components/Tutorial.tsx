@@ -27,12 +27,12 @@ const STEPS: Step[] = [
   {
     target: "[data-tour='look']",
     title: "테마와 스티커",
-    body: "색·글꼴은 테마, 사진은 스티커로.",
+    body: "스타일·색·투명도는 테마, 사진은 스티커로.",
   },
   {
     target: "[data-tour='pin']",
-    title: "고정",
-    body: "핀을 누르면 다른 창 위에 떠요. 옆 막대는 투명도.",
+    title: "위젯 모드 / 항상 위",
+    body: "평소엔 바탕화면에 붙은 위젯 모드. 핀을 누르면 항상 위에 떠요.",
   },
   { target: "[data-settings-toggle]", title: "다시 보기", body: "설정 → 사용법 보기에서 다시 볼 수 있어요." },
 ];

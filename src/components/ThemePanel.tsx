@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Save, Trash2 } from "lucide-react";
-import type { ThemeSlot, ThemeSpec, ThemeStyle } from "../types";
-import { DEFAULT_RADIUS, PRESETS, presetSpec, resolvePalette } from "../themes";
+import type { ThemeSlot, ThemeSpec } from "../types";
+import { DEFAULT_IDLE, PRESETS, ROUND_RADIUS, STYLES, STYLE_PRESETS, isRounded, presetSpec, resolvePalette } from "../themes";
 import { FONT_CHOICES, fontInstalled } from "../lib/fonts";
 import { parsePaletteInput } from "../lib/color";
 import type { AskConfirm } from "./ConfirmDialog";
@@ -19,11 +19,6 @@ interface Props {
   onClose: () => void;
   ask: AskConfirm;
 }
-
-const STYLES: { id: ThemeStyle; name: string }[] = [
-  { id: "glass", name: "Glass" },
-  { id: "paper", name: "종이" },
-];
 
 function Stripe({ colors }: { colors: string[] }) {
   return (
@@ -45,6 +40,10 @@ export function ThemePanel(props: Props) {
   const [fontText, setFontText] = useState("");
   const fonts = useMemo(() => FONT_CHOICES.filter((f) => fontInstalled(f.family)), []);
   const palette = resolvePalette(spec);
+  const style = STYLES.find((s) => s.id === spec.style) ?? STYLES[0];
+  const presetBg = PRESETS.find((p) => p.id === spec.presetId)?.bg;
+  const rounded = isRounded(spec);
+  const opacity = spec.idle ?? DEFAULT_IDLE[spec.style];
   const ref = useRef<HTMLDivElement>(null);
   const [paste, setPaste] = useState("");
   const [name, setName] = useState("");
@@ -143,7 +142,9 @@ export function ThemePanel(props: Props) {
             <button
               key={s.id}
               className={`toggle ${spec.style === s.id ? "is-on" : ""}`}
-              onClick={() => onChange({ ...spec, style: s.id, idle: undefined })}
+              data-tip={s.tip}
+              // Each style starts from its own default palette, corners and opacity; the font stays.
+              onClick={() => s.id !== spec.style && onChange({ ...presetSpec(STYLE_PRESETS[s.id][0], s.id), font: spec.font })}
             >
               {s.name}
             </button>
@@ -154,12 +155,12 @@ export function ThemePanel(props: Props) {
       <div className="theme-section">
         <div className="section-label">팔레트</div>
         <div className="preset-grid">
-          {PRESETS.map((p) => (
+          {STYLE_PRESETS[spec.style].map((p) => (
             <button
               key={p.id}
               className={`preset ${spec.presetId === p.id ? "is-on" : ""}`}
               title={p.colors.join(" ")}
-              onClick={() => onChange({ ...presetSpec(p, spec.style), ...lookOf(spec) })}
+              onClick={() => onChange({ ...presetSpec(p, spec.style), idle: spec.idle, radius: spec.radius, font: spec.font })}
             >
               <Stripe colors={p.colors} />
               <span className="preset-name">{p.name}</span>
@@ -202,26 +203,36 @@ export function ThemePanel(props: Props) {
       <div className="theme-section">
         <div className="section-label">배경</div>
         <div className="row">
-          <label className="color-pick color-pick-sm" title={spec.bg ?? "자동"} style={{ background: palette.surface }}>
+          <label className="color-pick color-pick-sm" data-tip="배경색" style={{ background: palette.surface }}>
             <input type="color" value={palette.surface.toLowerCase()} onChange={(e) => onChange({ ...spec, bg: e.target.value.toUpperCase() })} />
           </label>
-          <button className={`toggle ${spec.bg ? "" : "is-on"}`} onClick={() => onChange({ ...spec, bg: undefined })} title="팔레트에 맞춰 자동으로">
-            자동
+          <button className={`toggle ${spec.bg === presetBg ? "is-on" : ""}`} onClick={() => onChange({ ...spec, bg: presetBg })} data-tip="팔레트 기본색">
+            기본
           </button>
           <span className="spacer" />
+          <button className={`toggle ${rounded ? "" : "is-on"}`} onClick={() => onChange({ ...spec, radius: 0 })}>
+            네모
+          </button>
+          <button
+            className={`toggle ${rounded ? "is-on" : ""}`}
+            onClick={() => onChange({ ...spec, radius: ROUND_RADIUS[spec.style] })}
+          >
+            둥글게
+          </button>
         </div>
-        <label className="slider-row">
-          <span>모서리 둥글기</span>
-          <input
-            type="range"
-            min={0}
-            max={28}
-            value={spec.radius ?? DEFAULT_RADIUS[spec.style]}
-            onChange={(e) => onChange({ ...spec, radius: Number(e.target.value) })}
-          />
-          <span className="slider-val">{spec.radius ?? DEFAULT_RADIUS[spec.style]}</span>
-        </label>
-        <div className="panel-sub">투명도는 오른쪽 아래 자물쇠 옆 막대로 바꿔요.</div>
+        {style.sheer && (
+          <label className="slider-row">
+            <span>투명도</span>
+            <input
+              type="range"
+              min={20}
+              max={100}
+              value={Math.round(opacity * 100)}
+              onChange={(e) => onChange({ ...spec, idle: Number(e.target.value) / 100 })}
+            />
+            <span className="slider-val">{Math.round(opacity * 100)}%</span>
+          </label>
+        )}
       </div>
 
       <div className="theme-section">

@@ -328,6 +328,7 @@ export function TimeGrid(props: Props) {
                         left: `calc(${(slot.col / slot.cols) * 100}% + 2px)`,
                         width: `calc(${100 / slot.cols}% - 4px)`,
                         ["--bc" as string]: `var(--b${b.color})`,
+                        ["--bt" as string]: `var(--b${b.color}-on)`,
                       }}
                     >
                       <div className="block-title">{b.title || "새 할일"}</div>

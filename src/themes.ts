@@ -5,39 +5,82 @@ export interface PalettePreset {
   id: string;
   name: string;
   colors: [string, string, string, string];
+  /** Sheet / glass color; unset = derived from the colors */
+  bg?: string;
   text?: string;
   accent?: string;
 }
 
-/** Built-in palettes. The first one is the default look. */
-export const PRESETS: PalettePreset[] = [
-  { id: "berry", name: "기본", colors: ["#F29BB8", "#5FC7A8", "#8E98F2", "#F2B45C"], text: "#1E2A44", accent: "#E0567F" },
-  { id: "paper", name: "종이", colors: ["#D99A55", "#5FA884", "#8F75CC", "#D97878"], text: "#4A3F35", accent: "#D97878" },
-  { id: "blossom", name: "벚꽃", colors: ["#FFAFCC", "#FFC8DD", "#CDB4DB", "#A2D2FF"] },
-  { id: "spring", name: "봄", colors: ["#B5EAD7", "#E2F0CB", "#FFDAC1", "#FF9AA2"] },
-  { id: "mint", name: "민트", colors: ["#A8E6CF", "#DCEDC1", "#FFD3B6", "#FFAAA5"] },
-  { id: "candy", name: "사탕", colors: ["#FF99C8", "#FCF6BD", "#D0F4DE", "#A9DEF9"] },
-  { id: "lavender", name: "라벤더", colors: ["#957DAD", "#D291BC", "#E0BBE4", "#FEC8D8"] },
-  { id: "sunset", name: "노을", colors: ["#F8B195", "#F67280", "#C06C84", "#6C5B7B"] },
-  { id: "tangerine", name: "귤", colors: ["#FF7B54", "#FFB26B", "#FFD56F", "#939B62"] },
-  { id: "ocean", name: "바다", colors: ["#0077B6", "#00B4D8", "#90E0EF", "#CAF0F8"] },
-  { id: "retro", name: "레트로", colors: ["#264653", "#2A9D8F", "#E9C46A", "#F4A261"] },
-  { id: "forest", name: "숲", colors: ["#283618", "#606C38", "#DDA15E", "#BC6C25"] },
-  { id: "latte", name: "라떼", colors: ["#D4A373", "#CCD5AE", "#E9EDC9", "#FAEDCD"] },
-  { id: "night", name: "밤하늘", colors: ["#22223B", "#4A4E69", "#9A8C98", "#C9ADA7"] },
-  { id: "teal", name: "청록", colors: ["#00ADB5", "#393E46", "#FFD369", "#EEEEEE"] },
-  { id: "mono", name: "흑백", colors: ["#3D3D3D", "#7A7A7A", "#B5B5B5", "#E0E0E0"] },
+export interface StyleInfo {
+  id: ThemeStyle;
+  name: string;
+  /** Hover description in the theme panel */
+  tip: string;
+  /** The background can be see-through (opacity slider) */
+  sheer: boolean;
+}
+
+export const STYLES: StyleInfo[] = [
+  { id: "glass", name: "유리", tip: "반투명한 유리판. 바탕화면 위젯 모드에 추천", sheer: true },
+  { id: "paper", name: "종이", tip: "불투명하고 깔끔한 종이. 글이 가장 잘 보여요", sheer: false },
+  { id: "pop", name: "팝", tip: "선명한 색 블록과 굵은 테두리", sheer: false },
 ];
+
+/**
+ * Palettes per style: what reads well on see-through glass is not what suits paper or pop.
+ * The first palette of each style is its default (picked when switching to the style).
+ */
+export const STYLE_PRESETS: Record<ThemeStyle, PalettePreset[]> = {
+  glass: [
+    { id: "berry", name: "기본", colors: ["#F29BB8", "#5FC7A8", "#8E98F2", "#F2B45C"], text: "#141B2E", accent: "#D63F6C" },
+    { id: "ocean", name: "바다", colors: ["#0077B6", "#00B4D8", "#90E0EF", "#CAF0F8"] },
+    { id: "teal", name: "청록", colors: ["#00ADB5", "#393E46", "#FFD369", "#EEEEEE"] },
+    { id: "sunset", name: "노을", colors: ["#F8B195", "#F67280", "#C06C84", "#6C5B7B"] },
+    { id: "lavender", name: "라벤더", colors: ["#957DAD", "#D291BC", "#E0BBE4", "#FEC8D8"] },
+    { id: "mono", name: "흑백", colors: ["#3D3D3D", "#7A7A7A", "#B5B5B5", "#E0E0E0"] },
+    { id: "midnight", name: "심야", colors: ["#7AA2F7", "#9ECE6A", "#E0AF68", "#BB9AF7"], bg: "#1B1D24" },
+    { id: "graphite", name: "흑연", colors: ["#E6E6E6", "#5EEAD4", "#F472B6", "#FACC15"], bg: "#24262B" },
+  ],
+  paper: [
+    { id: "paper-white", name: "흰 종이", colors: ["#4C6EF5", "#12B886", "#FA5252", "#FAB005"], bg: "#FFFFFF", accent: "#3B5BDB" },
+    { id: "paper", name: "크림", colors: ["#D99A55", "#5FA884", "#8F75CC", "#D97878"], bg: "#FBF7F0" },
+    { id: "paper-gray", name: "회색 노트", colors: ["#5C7CFA", "#20C997", "#FF922B", "#845EF7"], bg: "#F3F4F6", accent: "#4263EB" },
+    { id: "paper-sky", name: "하늘", colors: ["#1C7ED6", "#7048E8", "#F76707", "#0CA678"], bg: "#EEF4FB" },
+    { id: "paper-mint", name: "민트", colors: ["#2B8A3E", "#1098AD", "#E8590C", "#AE3EC9"], bg: "#EEF7F2" },
+    { id: "paper-pink", name: "분홍", colors: ["#D6336C", "#7950F2", "#F59F00", "#0CA678"], bg: "#FDF0F3" },
+    { id: "paper-forest", name: "숲", colors: ["#283618", "#606C38", "#DDA15E", "#BC6C25"], bg: "#F2F3EA" },
+    { id: "paper-ink", name: "먹", colors: ["#74C0FC", "#63E6BE", "#FFA8A8", "#FFE066"], bg: "#22252B" },
+  ],
+  pop: [
+    { id: "pop", name: "팝", colors: ["#FF5C8A", "#FFC93C", "#3EC1D3", "#7A5CFA"], bg: "#FFFFFF", text: "#1A1530", accent: "#E8386D" },
+    { id: "pop-retro", name: "레트로", colors: ["#264653", "#2A9D8F", "#E9C46A", "#F4A261"], bg: "#FFF8EC" },
+    { id: "pop-candy", name: "사탕", colors: ["#FF7AB6", "#FFD23F", "#3BCEAC", "#5E60CE"], bg: "#FFFDF7" },
+    { id: "pop-tangerine", name: "귤", colors: ["#FF7B54", "#FFB26B", "#FFD56F", "#939B62"], bg: "#FFFFFF" },
+    { id: "pop-sea", name: "바다", colors: ["#0077B6", "#00B4D8", "#FFB703", "#FB8500"], bg: "#FFFFFF" },
+    { id: "pop-black", name: "블랙", colors: ["#FF6B6B", "#FFD93D", "#6BCB77", "#4D96FF"], bg: "#17171C" },
+  ],
+};
+
+/** Every palette, for looking one up by id. */
+export const PRESETS: PalettePreset[] = Object.values(STYLE_PRESETS).flat();
 
 const PAPER_BASE = "#FBF7F0";
 const WHITE = "#FFFFFF";
 
+/** A palette applied to a style. Keeps nothing else: callers add font etc. */
 export function presetSpec(p: PalettePreset, style: ThemeStyle): ThemeSpec {
-  return { style, colors: [...p.colors], text: p.text, accent: p.accent, presetId: p.id };
+  return { style, colors: [...p.colors], bg: p.bg, text: p.text, accent: p.accent, presetId: p.id };
 }
 
-export const DEFAULT_THEME: ThemeSpec = presetSpec(PRESETS[0], "glass");
-export const PAPER_THEME: ThemeSpec = presetSpec(PRESETS[1], "paper");
+export const DEFAULT_THEME: ThemeSpec = presetSpec(STYLE_PRESETS.glass[0], "glass");
+export const PAPER_THEME: ThemeSpec = presetSpec(STYLE_PRESETS.paper[1], "paper");
+
+/** Contrast targets per style. Glass sits over any wallpaper, so it asks for more. */
+const TEXT_CONTRAST: Record<ThemeStyle, { text: number; sub: number }> = {
+  glass: { text: 11, sub: 6 },
+  paper: { text: 7, sub: 4.5 },
+  pop: { text: 9, sub: 4.5 },
+};
 
 /**
  * Turn four picked colors into everything the UI needs, keeping text readable:
@@ -54,15 +97,20 @@ export function resolvePalette(spec: ThemeSpec): Palette {
   const lightest = byLum[3];
   const darkest = byLum[0];
 
-  const surface = spec.bg ?? (spec.style === "paper" ? mix(lightest, PAPER_BASE, 0.1) : mix(lightest, WHITE, 0.05));
-  const hints = !spec.bg;
+  const surface = spec.bg ?? (spec.style === "glass" ? mix(lightest, WHITE, 0.05) : mix(lightest, PAPER_BASE, 0.1));
+  // Hand-tuned preset colors only fit the background they were tuned on.
+  const preset = PRESETS.find((p) => p.id === spec.presetId);
+  const hints = (spec.bg ?? undefined) === preset?.bg;
   const dark = isDark(surface);
-  const text = (hints && spec.text) || ensureContrast(dark ? lightest : darkest, surface, 7, 0.45);
+  const need = TEXT_CONTRAST[spec.style];
+  const text =
+    (hints && spec.text && contrast(spec.text, surface) >= need.text ? spec.text : undefined) ??
+    ensureContrast(dark ? lightest : darkest, surface, need.text, 0.45);
 
   let sub = text;
   for (let t = 0.4; t >= 0; t -= 0.05) {
     const c = mix(surface, text, t);
-    if (contrast(c, surface) >= 4) {
+    if (contrast(c, surface) >= need.sub) {
       sub = c;
       break;
     }
@@ -77,10 +125,16 @@ export function resolvePalette(spec: ThemeSpec): Palette {
   return { text, sub, accent, surface, blocks, onAccent };
 }
 
-/** Background opacity while idle on the desktop, per style, when the theme doesn't set one. */
-export const DEFAULT_IDLE: Record<ThemeStyle, number> = { glass: 0.55, paper: 0.85 };
-/** Corner radius per style, when the theme doesn't set one. */
-export const DEFAULT_RADIUS: Record<ThemeStyle, number> = { glass: 12, paper: 14 };
+/** Background opacity per style when the theme doesn't set one. Only glass is see-through. */
+export const DEFAULT_IDLE: Record<ThemeStyle, number> = { glass: 0.55, paper: 1, pop: 1 };
+/** The opacity actually used: paper and pop are always solid. */
+export const opacityOf = (spec: ThemeSpec) =>
+  STYLES.find((s) => s.id === spec.style)?.sheer ? (spec.idle ?? DEFAULT_IDLE[spec.style]) : 1;
+/** Corner radius when "rounded" is on. Glass defaults to sharp corners, the others to rounded. */
+export const ROUND_RADIUS: Record<ThemeStyle, number> = { glass: 12, paper: 14, pop: 12 };
+const DEFAULT_ROUND: Record<ThemeStyle, boolean> = { glass: false, paper: true, pop: true };
+/** Old themes stored a radius in px (slider); anything above 0 counts as rounded. */
+export const isRounded = (spec: ThemeSpec) => (spec.radius === undefined ? DEFAULT_ROUND[spec.style] : spec.radius > 0);
 
 const BASE_FONT = '"Pretendard", "Segoe UI Variable", "Segoe UI", "Malgun Gothic", sans-serif';
 
@@ -102,8 +156,14 @@ export function applyTheme(spec: ThemeSpec) {
   set("--c-accent", p.accent);
   set("--c-on-accent", p.onAccent);
   set("--c-surface", p.surface);
-  p.blocks.forEach((c, i) => set(`--b${i}`, c));
-  set("--idle", `${Math.round((spec.idle ?? DEFAULT_IDLE[spec.style]) * 100)}%`);
-  set("--radius", `${spec.radius ?? DEFAULT_RADIUS[spec.style]}px`);
+  p.blocks.forEach((c, i) => {
+    set(`--b${i}`, c);
+    // Text on a solid block of this color (pop style)
+    set(`--b${i}-on`, contrast("#FFFFFF", c) >= 4.5 ? "#FFFFFF" : "#16161A");
+  });
+  set("--idle", `${Math.round(opacityOf(spec) * 100)}%`);
+  const round = isRounded(spec);
+  root.dataset.sharp = round ? "0" : "1";
+  set("--radius", round ? `${ROUND_RADIUS[spec.style]}px` : "2px");
   set("--font", spec.font ? `"${spec.font}", ${BASE_FONT}` : BASE_FONT);
 }

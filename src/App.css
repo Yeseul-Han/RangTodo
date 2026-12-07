@@ -33,6 +33,26 @@
   --block-radius: 0;
 }
 
+/* Pop: solid sheet, blocks filled with their color, bold outlines with a hard shadow */
+:root[data-style="pop"] {
+  --panel-bg: var(--c-surface);
+  --panel-border: var(--c-text);
+  --line: color-mix(in srgb, var(--c-text) 13%, transparent);
+  --today-bg: color-mix(in srgb, var(--c-accent) 8%, transparent);
+  --block-border: 2px solid var(--c-text);
+  --btn-bg: color-mix(in srgb, var(--c-text) 8%, var(--c-surface));
+  --block-radius: 6px;
+}
+:root[data-style="pop"] .widget { border-width: 2px; }
+:root[data-style="pop"] .block {
+  background: var(--bc);
+  color: var(--bt);
+  box-shadow: 2px 2px 0 var(--c-text);
+}
+:root[data-style="pop"] .block .block-time { color: inherit; opacity: 0.8; }
+:root[data-style="pop"] .block .check { border-color: var(--bt); }
+:root[data-style="pop"] .block .check.is-on { background: var(--bt); color: var(--bc); }
+
 /* ---------- Base ---------- */
 
 * { box-sizing: border-box; }
@@ -927,3 +947,15 @@ button {
 .bottombar [data-tip]:hover::after { top: auto; bottom: calc(100% + 4px); }
 .panel-strip[data-tip]:hover::after { top: 6px; right: calc(100% + 4px); }
 @keyframes tip-in { to { opacity: 1; } }
+
+/* ---------- Sharp corners (theme "네모"): square, crisp edges everywhere except round checks ---------- */
+
+:root[data-sharp="1"] { --block-radius: 2px; }
+:root[data-sharp="1"] :is(.icon-btn, .btn, .toggle, .field, .panel, .dialog, .menu, .menu-item, .task, .title,
+  .lock-btn, .preset, .tasks-progress, .chip, .mode-badge, .color-pick, .drag-chip, .group-action) {
+  border-radius: 3px;
+}
+:root[data-sharp="1"][data-style="pop"] { --block-radius: 0; }
+
+/* Tooltips inside the theme panel: wrap and open to the right */
+.theme-panel [data-tip]:hover::after { left: 0; right: auto; white-space: normal; width: max-content; max-width: 180px; }

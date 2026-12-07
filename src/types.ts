@@ -37,7 +37,7 @@ export interface Block extends Slot {
   color: number;
 }
 
-export type ThemeStyle = "glass" | "paper";
+export type ThemeStyle = "glass" | "paper" | "pop";
 
 export interface Palette {
   /** Main text color */
@@ -70,7 +70,7 @@ export interface ThemeSpec {
   bg?: string;
   /** Background opacity while idle on the desktop, 0.1–1; unset = the style's default */
   idle?: number;
-  /** Corner radius in px; unset = the style's default */
+  /** 0 = sharp corners, > 0 = rounded (older themes stored px); unset = the style's default */
   radius?: number;
   /** Font family name; unset = the default stack */
   font?: string;

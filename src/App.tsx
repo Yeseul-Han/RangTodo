@@ -13,10 +13,9 @@ import {
   PinOff,
   Settings as SettingsIcon,
   Sticker as StickerIcon,
-  SunDim,
   X,
 } from "lucide-react";
-import { DEFAULT_IDLE, DEFAULT_THEME, applyTheme } from "./themes";
+import { DEFAULT_THEME, applyTheme, opacityOf } from "./themes";
 import { SAMPLE_TASKS } from "./sampleData";
 import { TimeGrid, type Column, type GridApi } from "./components/TimeGrid";
 import { PANEL_MIN, TaskPanel } from "./components/TaskPanel";
@@ -200,8 +199,7 @@ export default function App() {
 
   // ---------- layout: opacity, list width, folding the timetable ----------
 
-  const idle = theme.idle ?? DEFAULT_IDLE[theme.style];
-  const isSheer = idle < SHEER_BELOW;
+  const isSheer = opacityOf(theme) < SHEER_BELOW;
   const listOnly = !!panel.listOnly;
 
   // The list gives way before the timetable gets too narrow to read.
@@ -858,24 +856,12 @@ export default function App() {
             onDone={exitStickerMode}
           />
         ) : (
-          <>
-            <span className="spacer" />
-            <label className="opacity-bar" data-tip={`투명도 ${Math.round(idle * 100)}%`}>
-              <SunDim size={14} />
-              <input
-                type="range"
-                min={10}
-                max={100}
-                value={Math.round(idle * 100)}
-                onChange={(e) => setTheme((t) => ({ ...t, idle: Number(e.target.value) / 100 }))}
-              />
-            </label>
-          </>
+          <span className="spacer" />
         )}
         <button
           data-tour="pin"
           className={`lock-btn ${pinned ? "is-on" : ""}`}
-          data-tip={pinned ? "고정 해제" : "위에 고정"}
+          data-tip={pinned ? "위젯 모드로" : "항상 위로"}
           onClick={togglePin}
         >
           {pinned ? <Pin size={16} /> : <PinOff size={16} />}
