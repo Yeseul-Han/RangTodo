@@ -1,6 +1,6 @@
 /* ---------- Theme layer ----------
    The window itself is transparent (no Windows acrylic: it turns solid gray when unfocused).
-   The widget's background opacity is --idle (the bottom bar slider), via --panel-bg per style.
+   The widget's background opacity is --idle (theme panel slider, every style), via --panel-bg per style.
    Palette colors arrive as --c-* and --b0..--b3 (see themes.ts).
    Each style below maps them onto structural variables the components use. */
 
@@ -23,7 +23,7 @@
 }
 
 :root[data-style="paper"] {
-  --panel-bg: color-mix(in srgb, var(--c-surface) var(--idle, 80%), transparent);
+  --panel-bg: color-mix(in srgb, var(--c-surface) var(--idle, 100%), transparent);
   --panel-border: color-mix(in srgb, var(--c-sub) 25%, transparent);
   --line: color-mix(in srgb, var(--c-sub) 16%, transparent);
   --today-bg: color-mix(in srgb, var(--c-accent) 6%, transparent);
@@ -35,7 +35,7 @@
 
 /* Pop: solid sheet, blocks filled with their color, bold outlines with a hard shadow */
 :root[data-style="pop"] {
-  --panel-bg: var(--c-surface);
+  --panel-bg: color-mix(in srgb, var(--c-surface) var(--idle, 100%), transparent);
   --panel-border: var(--c-text);
   --line: color-mix(in srgb, var(--c-text) 13%, transparent);
   --today-bg: color-mix(in srgb, var(--c-accent) 8%, transparent);
@@ -87,7 +87,7 @@ button {
   overflow: hidden;
   transition: background-color 0.25s ease;
 }
-/* The background opacity is the user's choice (bottom bar slider, --idle) in every state.
+/* The background opacity is the user's choice (theme panel slider, --idle) in every state.
    When it is low, text gets a soft halo in the background color so it reads on any wallpaper. */
 .widget.is-sheer {
   --c-sub: color-mix(in srgb, var(--c-text) 72%, var(--c-surface));
@@ -303,7 +303,8 @@ button {
   --pop-bg: color-mix(in srgb, var(--c-surface) 97%, transparent);
   --field-bg: color-mix(in srgb, var(--c-sub) 8%, var(--c-surface));
 }
-:root[data-style="paper"] {
+:root[data-style="paper"], :root[data-style="pop"] {
+  /* Dialogs, menus and panels are always solid, whatever the widget's opacity */
   --pop-bg: var(--c-surface);
   --field-bg: color-mix(in srgb, var(--c-sub) 8%, var(--c-surface));
 }
@@ -802,7 +803,8 @@ button {
 
 .widget.is-decorating .grid-wrap, .widget.is-decorating .tasks { opacity: 0.85; }
 
-.sticker-bar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; margin-right: 8px; }
+/* clip sideways only, so tooltips and the help card can still rise above the bar */
+.sticker-bar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow-x: clip; overflow-y: visible; margin-right: 8px; }
 .bar-sep { width: 1px; height: 16px; background: var(--line); margin: 0 2px; }
 .chip.is-on { color: var(--c-accent); font-weight: 600; }
 .opacity-chip input { width: 70px; accent-color: var(--c-accent); }
@@ -833,9 +835,9 @@ button {
 .confirm-title { font-size: 14px; font-weight: 600; line-height: 1.4; }
 .confirm-msg { font-size: 12px; color: var(--c-sub); line-height: 1.5; }
 
-.color-pick-sm { flex: 0 0 44px; }
+.color-pick-sm { flex: 0 0 32px; }
 .slider-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--c-sub); }
-.slider-row > span:first-child { flex: 0 0 auto; min-width: 104px; }
+.slider-row > span:first-child { flex: 0 0 auto; min-width: 40px; }
 .slider-row input[type="range"] { flex: 1; accent-color: var(--c-accent); }
 .slider-val { flex: 0 0 34px; text-align: right; font-variant-numeric: tabular-nums; }
 .checkbox { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--c-sub); cursor: pointer; }
@@ -959,3 +961,41 @@ button {
 
 /* Tooltips inside the theme panel: wrap and open to the right */
 .theme-panel [data-tip]:hover::after { left: 0; right: auto; white-space: normal; width: max-content; max-width: 180px; }
+
+/* ---------- Theme panel: saved looks list, text color, font search (7.9) ---------- */
+.section-head { display: flex; align-items: center; gap: 8px; }
+.section-head .section-label { flex: none; }
+.link-btn { margin-left: auto; font-size: 11px; color: var(--c-accent); padding: 0 2px; }
+.link-btn:hover { text-decoration: underline; }
+.row-label { font-size: 12px; color: var(--c-sub); min-width: 40px; }
+.theme-panel .slot-list { max-height: none; overflow: visible; }
+.overlay-fixed { position: fixed; z-index: 30; border-radius: var(--radius); }
+.slots-dialog { width: min(360px, calc(100% - 24px)); max-height: calc(100% - 40px); }
+.slots-dialog .slot-list-all { max-height: none; overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; }
+.font-now { font-size: 12px; color: var(--c-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.search-field { position: relative; display: flex; align-items: center; }
+.search-field svg { position: absolute; left: 8px; color: var(--c-sub); pointer-events: none; }
+.search-field .field { flex: 1; padding-left: 26px; }
+.font-list { display: flex; flex-direction: column; max-height: 168px; overflow-y: auto; scrollbar-width: thin; }
+.font-item { text-align: left; padding: 5px 8px; font-size: 14px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.font-item:hover, .font-item.is-on { background: var(--field-bg); }
+.font-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.help-btn.is-on { color: var(--c-accent); }
+.sticker-help {
+  position: fixed;
+  left: 12px;
+  bottom: 52px;
+  z-index: 30;
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  min-width: 170px;
+  font-size: 12px;
+  text-shadow: none;
+  background: var(--pop-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+}
+.sticker-help-row { display: flex; justify-content: space-between; gap: 14px; }
+.sticker-help-row span:first-child { color: var(--c-sub); }

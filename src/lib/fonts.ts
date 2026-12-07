@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+
 /** Fonts offered in the theme panel. Only the ones installed on this PC are listed. */
 export const FONT_CHOICES: { family: string; label: string }[] = [
   { family: "Pretendard", label: "Pretendard" },
@@ -37,4 +39,34 @@ export function fontInstalled(family: string): boolean {
     ctx!.font = `32px "${family}", ${fallback}`;
     return ctx!.measureText(sample).width !== base;
   });
+}
+
+export interface FontOption {
+  family: string;
+  /** Korean name for the well-known ones */
+  label: string;
+}
+
+let cache: Promise<FontOption[]> | null = null;
+
+/**
+ * Every font on this PC that actually renders, curated ones (with Korean labels) first.
+ * Asks Rust for the font registry once; outside Tauri only the curated list is checked.
+ */
+export function listFonts(): Promise<FontOption[]> {
+  cache ??= (async () => {
+    let names: string[] = [];
+    try {
+      names = ((await invoke<string[] | null>("list_fonts")) ?? []).filter(Boolean);
+    } catch {
+      // not in Tauri
+    }
+    const curated = FONT_CHOICES.filter((f) => fontInstalled(f.family));
+    const known = new Set(curated.map((f) => f.family.toLowerCase()));
+    const rest = names
+      .filter((n) => !known.has(n.toLowerCase()) && fontInstalled(n))
+      .map((n) => ({ family: n, label: n }));
+    return [...curated, ...rest];
+  })();
+  return cache;
 }

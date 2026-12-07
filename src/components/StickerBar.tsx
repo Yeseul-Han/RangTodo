@@ -1,5 +1,5 @@
-import { useRef } from "react";
-import { BringToFront, Check, FlipHorizontal2, ImagePlus, SendToBack, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { BringToFront, Check, CircleHelp, FlipHorizontal2, ImagePlus, SendToBack, Trash2 } from "lucide-react";
 import type { Sticker } from "../types";
 
 interface Props {
@@ -9,12 +9,26 @@ interface Props {
   /** commit = false while a slider is being dragged */
   onChange: (s: Sticker, commit: boolean) => void;
   onDelete: (id: string) => void;
+  /** Remove every sticker in the current view (asks first) */
+  onClearAll: () => void;
   onDone: () => void;
 }
 
 /** Bottom bar while sticker editing is on: add images and adjust the selected sticker. */
-export function StickerBar({ selected, count, onAdd, onChange, onDelete, onDone }: Props) {
+/** Short how-to behind the ? button */
+const HELP: [string, string][] = [
+  ["고르기", "클릭"],
+  ["옮기기", "끌기"],
+  ["크기", "휠 · 모서리"],
+  ["회전", "Shift+휠 · 위 손잡이"],
+  ["추가", "끌어다 놓기 · Ctrl+V"],
+  ["지우기", "Delete"],
+  ["되돌리기", "Ctrl+Z"],
+];
+
+export function StickerBar({ selected, count, onAdd, onChange, onDelete, onClearAll, onDone }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const [help, setHelp] = useState(false);
   const draft = useRef<Sticker | null>(null);
 
   const commitSlider = () => {
@@ -24,9 +38,22 @@ export function StickerBar({ selected, count, onAdd, onChange, onDelete, onDone 
 
   return (
     <div className="sticker-bar">
-      <button className="chip" onClick={() => fileRef.current?.click()} title="이미지 파일 고르기 (끌어다 놓기, Ctrl+V도 돼요)">
+      <button className="chip" onClick={() => fileRef.current?.click()} data-tip="이미지 고르기">
         <ImagePlus size={13} /> 이미지 추가
       </button>
+      <button className={`icon-btn help-btn ${help ? "is-on" : ""}`} onClick={() => setHelp(!help)} data-tip="도움말">
+        <CircleHelp size={15} />
+      </button>
+      {help && (
+        <div className="sticker-help" onPointerDown={() => setHelp(false)}>
+          {HELP.map(([what, how]) => (
+            <div key={what} className="sticker-help-row">
+              <span>{what}</span>
+              <span>{how}</span>
+            </div>
+          ))}
+        </div>
+      )}
       <input
         ref={fileRef}
         type="file"
@@ -42,10 +69,10 @@ export function StickerBar({ selected, count, onAdd, onChange, onDelete, onDone 
       {selected ? (
         <>
           <span className="bar-sep" />
-          <button className="chip" title="좌우 반전" onClick={() => onChange({ ...selected, flip: !selected.flip }, true)}>
+          <button className="chip" data-tip="좌우 반전" onClick={() => onChange({ ...selected, flip: !selected.flip }, true)}>
             <FlipHorizontal2 size={13} />
           </button>
-          <label className="chip opacity-chip" title="투명도">
+          <label className="chip opacity-chip">
             투명도
             <input
               type="range"
@@ -72,18 +99,25 @@ export function StickerBar({ selected, count, onAdd, onChange, onDelete, onDone 
           {selected.layer === "front" && (
             <button
               className={`chip ${selected.fadeOnBlocks ? "is-on" : ""}`}
-              title="블록을 가리면 흐리게"
+              data-tip="블록을 가리면 흐리게"
               onClick={() => onChange({ ...selected, fadeOnBlocks: !selected.fadeOnBlocks }, true)}
             >
               블록 위 흐리게
             </button>
           )}
-          <button className="chip chip-danger" title="스티커 삭제 (Delete)" onClick={() => onDelete(selected.id)}>
+          <button className="chip chip-danger" data-tip="삭제" onClick={() => onDelete(selected.id)}>
             <Trash2 size={13} />
           </button>
         </>
       ) : (
-        <span className="hint">{count ? "스티커를 눌러 고르기 · 휠로 크기, Shift+휠로 회전" : "이미지를 끌어다 놓거나 붙여넣어도 돼요"}</span>
+        count > 0 && (
+          <>
+            <span className="bar-sep" />
+            <button className="chip chip-danger" onClick={onClearAll} data-tip="이 보기 스티커 전부">
+              <Trash2 size={13} /> 전부 지우기
+            </button>
+          </>
+        )
       )}
 
       <span className="spacer" />

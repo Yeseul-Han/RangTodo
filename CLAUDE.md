@@ -70,26 +70,26 @@ src/
     SlotPanel.tsx         루틴 보관함 패널 (반복 할일 묶음 저장·불러오기)
     Stickers.tsx          스티커 영역 좌표(StickerGeom, stickerBox/placeBox/legacySticker), 스티커 그리기(StickerLayer: back = 블록 뒤, front = 맨 앞, 블록 위 흐리게),
                           편집 손잡이(StickerFrames: 끌기 이동, 모서리 크기, 위 손잡이 회전, 휠), 이미지 URL 캐시
-    StickerBar.tsx        스티커 편집 중 하단 바 (이미지 추가, 반전, 투명도, 앞/뒤, 블록 위 흐리게, 삭제, 완료)
-    SettingsPanel.tsx     설정 패널 (시간 범위, 스냅, 윈도우 시작 시 실행, 스티커 전부 지우기, 사용법 보기)
+    StickerBar.tsx        스티커 편집 중 하단 바 (이미지 추가, ? 도움말, 전부 지우기(지금 보기만), 반전, 투명도, 앞/뒤, 블록 위 흐리게, 삭제, 완료)
+    SettingsPanel.tsx     설정 패널 (시간 범위, 스냅, 윈도우 시작 시 실행, 사용법 보기)
     ConfirmDialog.tsx     "정말 …하시겠어요?" 확인 창. App이 confirmReq 하나를 들고, 패널들은 ask(req)로 요청
     Tutorial.tsx          사용법 투어 (CSS 선택자로 요소를 찾아 스포트라이트, 첫 실행 때 한 번 + 설정에서)
     TimeInput.tsx         24시간 시간 입력칸 (normalizeTime)
-    ThemePanel.tsx        테마 패널 (스타일, 팔레트 프리셋, 색 직접 고르기, Colorhunt 링크·HEX 붙여넣기,
-                          배경색·투명도·모서리, 글꼴, 내 테마 저장(스티커 포함 체크박스))
+    ThemePanel.tsx        테마 패널 (맨 위 내 테마: 최근 3개 + "전체" 목록 창, 최대 30개 · 스타일, 팔레트 프리셋,
+                          색 직접 고르기, Colorhunt 링크·HEX, 글자색·배경색·투명도·모서리, 글꼴 검색)
   hooks/
     useHistory.ts         실행 취소/다시 실행이 되는 상태
   lib/
     time.ts               시간 계산·표시 (formatTime, parseTime, snapTo, mondayOf, DAY_NAMES)
     layout.ts             겹치는 블록 나란히 배치 계산
-    fonts.ts              글꼴 선택지와 설치 여부 확인(fontInstalled: 캔버스 너비 비교)
+    fonts.ts              추천 글꼴, 설치 여부 확인(fontInstalled: 캔버스 너비 비교), listFonts(Rust list_fonts + 확인)
     color.ts              색 계산 (HEX↔RGB↔HSL, 섞기, WCAG 대비, darkenUntil, Colorhunt 링크·색 코드 파싱)
     tasks.ts              할일 모델. 이번 주 상태(체크, 놓임, 지난 일)는 저장하지 않고 계산한다. 모든 수정은 여기 순수 함수로
     storage.ts            저장 형식(SavedState v7), v1~v6 변환, Rust 저장 명령 호출, 스티커 파일 저장·읽기·정리
 src-tauri/
   tauri.conf.json         창 설정 (테두리 없음, 투명, alwaysOnBottom, 980x600)
   capabilities/default.json  프론트에서 쓰는 창 API 권한 목록
-  src/lib.rs              Tauri 진입점 + load_state / save_state, save_sticker / read_sticker / prune_stickers 명령,
+  src/lib.rs              Tauri 진입점 + load_state / save_state, save_sticker / read_sticker / prune_stickers, list_fonts(글꼴 레지스트리) 명령,
                           트레이 아이콘(열기·종료), 창 위치 저장(window-state 플러그인 + 이동 시 저장), 자동 실행 플러그인
                           (%APPDATA%\com.timetable.widget\state.json, 임시 파일에 쓰고 교체, 직전 저장본은 state.backup.json.
                           스티커 이미지는 같은 폴더의 stickers\<uuid>.<확장자>. 안 쓰는 파일은 7일 지나야 시작할 때 지운다)
@@ -100,7 +100,7 @@ src-tauri/
 - **색은 컴포넌트에 하드코딩하지 않는다.** 모든 색은 CSS 변수로만 쓴다.
   - 팔레트 변수: `--c-text`, `--c-sub`, `--c-accent`, `--c-surface`, `--b0`~`--b3`(블록 색). `themes.ts`의 `applyTheme()`가 설정한다.
   - 테마는 `ThemeSpec`(스타일 + 색 4개)으로 저장하고, 글자·강조·바탕색은 `resolvePalette()`가 매번 계산한다 (글자 대비 7 이상, 보조 글자 4 이상, 강조 3 이상, 블록 색은 바탕 대비 1.5 이상). 내장 프리셋만 `text`/`accent`를 직접 지정할 수 있고, 사용자가 색을 바꾸면 지정값은 빠진다.
-  - 사용자 지정 값: `--idle`(배경 불투명도, 테마 패널에서 조절, 유리만. 종이·팝은 항상 100%), `--radius`, `--font`, `--c-on-accent`도 `applyTheme()`가 설정한다. 0.75 미만이면 위젯에 `is-sheer`(글자 테두리).
+  - 사용자 지정 값: `--idle`(배경 불투명도, 테마 패널에서 조절, 모든 스타일. 유리 기본 0%, CSS엔 최소 1%), `ThemeSpec.textColor`(사용자 글자색, 대비 보정 없이 그대로), `--radius`, `--font`, `--c-on-accent`도 `applyTheme()`가 설정한다. 0.75 미만이면 위젯에 `is-sheer`(글자 테두리).
   - 구조 변수: `--panel-bg`, `--line`, `--block-bg` 등. `App.css`에서 `:root[data-style="glass|paper"]`별로 팔레트 변수를 조합해 정의한다.
   - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입, `STYLES`, `STYLE_PRESETS`, `DEFAULT_IDLE`/`ROUND_RADIUS`/`DEFAULT_ROUND`, `TEXT_CONTRAST`에 넣고 `App.css`에 `:root[data-style="..."]` 블록을 추가한다.
   - 모서리: `ThemeSpec.radius` 0 = 네모(샤프), 그 외 = 둥글게. `applyTheme`이 `<html data-sharp>`를 붙이고 CSS가 버튼·패널 모서리를 3px로 줄인다.
@@ -120,6 +120,7 @@ src-tauri/
 - 스티커 편집 모드(`stickerMode`) 중에는 그리드와 할일 목록을 잠금처럼 막는다 (`locked || stickerMode`). Ctrl+Z/Y와 Delete는 스티커에 적용된다 (스티커는 할일과 따로 `useHistory`).
 - 스티커 레이어는 마우스를 받지 않는다(`pointer-events: none`). 편집은 편집 모드의 `StickerFrames`에서만 한다.
 - ~~잠금 상태(`locked`)일 때는 편집을 막는다~~ → 7.7에서 잠금 버튼을 없앴다. `App.tsx`의 `locked`는 항상 `false`인 상수로 남아 있다 (편집 막는 코드는 스티커 편집 모드 `stickerMode`와 함께 쓰이므로 유지). 오른쪽 아래 자리는 고정(📌) 버튼.
+- 대화상자·메뉴·패널 배경은 `--pop-bg`, 입력칸은 `--field-bg`. **새 스타일에도 반드시 정의한다** (팝에 빠져서 창이 투명하게 뜬 적 있음).
 - 버튼 설명은 `title` 대신 `data-tip="짧은 말"` (CSS 툴팁, 0.35초 뒤 표시). 한두 단어로 짧게.
 - 화면이 좁으면 `autoDay`: 주간을 골라도 하루 보기로 보여 준다(저장값 `viewPref`는 그대로). `view`는 실제로 보이는 보기.
 

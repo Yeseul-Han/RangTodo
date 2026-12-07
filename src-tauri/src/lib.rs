@@ -130,6 +130,42 @@ fn prune_stickers(app: AppHandle, keep: Vec<String>) -> Result<u32, String> {
 // ---------- Tray ----------
 // The widget's ✕ only hides the window; the tray icon brings it back or quits the app.
 
+/// Installed font family names, from the Windows font registry (machine + per-user installs).
+/// Value names look like "Malgun Gothic Bold (TrueType)" or "A & B (TrueType)"; the style words are
+/// stripped here, and the frontend drops any name that doesn't actually render.
+#[tauri::command]
+fn list_fonts() -> Vec<String> {
+    let mut names = std::collections::BTreeSet::new();
+    #[cfg(windows)]
+    {
+        use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+        use winreg::RegKey;
+        const KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts";
+        // Weight/slant words only: "Arial Black" or "Segoe UI Black" are families of their own.
+        const STYLES: [&str; 13] = [
+            "Bold", "Italic", "Oblique", "Regular", "Light", "Medium", "SemiBold", "Semibold", "Semilight",
+            "ExtraBold", "ExtraLight", "Thin", "Demibold",
+        ];
+        for root in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
+            let Ok(key) = RegKey::predef(root).open_subkey(KEY) else { continue };
+            for (value, _) in key.enum_values().flatten() {
+                let base = value.split(" (").next().unwrap_or(&value);
+                for part in base.split(" & ") {
+                    let mut words: Vec<&str> = part.split_whitespace().collect();
+                    while words.len() > 1 && STYLES.contains(words.last().unwrap()) {
+                        words.pop();
+                    }
+                    let name = words.join(" ");
+                    if !name.is_empty() && !name.starts_with('@') {
+                        names.insert(name);
+                    }
+                }
+            }
+        }
+    }
+    names.into_iter().collect()
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -208,7 +244,7 @@ pub fn run() {
             save_window_on_change(app);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_state, save_state, save_sticker, read_sticker, prune_stickers])
+        .invoke_handler(tauri::generate_handler![load_state, save_state, save_sticker, read_sticker, prune_stickers, list_fonts])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

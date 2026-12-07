@@ -16,14 +16,12 @@ export interface StyleInfo {
   name: string;
   /** Hover description in the theme panel */
   tip: string;
-  /** The background can be see-through (opacity slider) */
-  sheer: boolean;
 }
 
 export const STYLES: StyleInfo[] = [
-  { id: "glass", name: "유리", tip: "반투명한 유리판. 바탕화면 위젯 모드에 추천", sheer: true },
-  { id: "paper", name: "종이", tip: "불투명하고 깔끔한 종이. 글이 가장 잘 보여요", sheer: false },
-  { id: "pop", name: "팝", tip: "선명한 색 블록과 굵은 테두리", sheer: false },
+  { id: "glass", name: "유리", tip: "투명한 유리판. 바탕화면 위젯 모드에 추천" },
+  { id: "paper", name: "종이", tip: "깔끔한 종이. 글이 가장 잘 보여요" },
+  { id: "pop", name: "팝", tip: "선명한 색 블록과 굵은 테두리" },
 ];
 
 /**
@@ -77,8 +75,8 @@ export const PAPER_THEME: ThemeSpec = presetSpec(STYLE_PRESETS.paper[1], "paper"
 
 /** Contrast targets per style. Glass sits over any wallpaper, so it asks for more. */
 const TEXT_CONTRAST: Record<ThemeStyle, { text: number; sub: number }> = {
-  glass: { text: 11, sub: 6 },
-  paper: { text: 7, sub: 4.5 },
+  glass: { text: 15, sub: 8 },
+  paper: { text: 13, sub: 7 },
   pop: { text: 9, sub: 4.5 },
 };
 
@@ -104,6 +102,7 @@ export function resolvePalette(spec: ThemeSpec): Palette {
   const dark = isDark(surface);
   const need = TEXT_CONTRAST[spec.style];
   const text =
+    spec.textColor ??
     (hints && spec.text && contrast(spec.text, surface) >= need.text ? spec.text : undefined) ??
     ensureContrast(dark ? lightest : darkest, surface, need.text, 0.45);
 
@@ -125,11 +124,10 @@ export function resolvePalette(spec: ThemeSpec): Palette {
   return { text, sub, accent, surface, blocks, onAccent };
 }
 
-/** Background opacity per style when the theme doesn't set one. Only glass is see-through. */
-export const DEFAULT_IDLE: Record<ThemeStyle, number> = { glass: 0.55, paper: 1, pop: 1 };
-/** The opacity actually used: paper and pop are always solid. */
-export const opacityOf = (spec: ThemeSpec) =>
-  STYLES.find((s) => s.id === spec.style)?.sheer ? (spec.idle ?? DEFAULT_IDLE[spec.style]) : 1;
+/** Background opacity per style when the theme doesn't set one. Glass starts fully clear. */
+export const DEFAULT_IDLE: Record<ThemeStyle, number> = { glass: 0, paper: 1, pop: 1 };
+/** The opacity in use (the user can change it in every style). */
+export const opacityOf = (spec: ThemeSpec) => spec.idle ?? DEFAULT_IDLE[spec.style];
 /** Corner radius when "rounded" is on. Glass defaults to sharp corners, the others to rounded. */
 export const ROUND_RADIUS: Record<ThemeStyle, number> = { glass: 12, paper: 14, pop: 12 };
 const DEFAULT_ROUND: Record<ThemeStyle, boolean> = { glass: false, paper: true, pop: true };
@@ -161,7 +159,8 @@ export function applyTheme(spec: ThemeSpec) {
     // Text on a solid block of this color (pop style)
     set(`--b${i}-on`, contrast("#FFFFFF", c) >= 4.5 ? "#FFFFFF" : "#16161A");
   });
-  set("--idle", `${Math.round(opacityOf(spec) * 100)}%`);
+  // 1% floor: a fully clear window could let clicks on empty areas fall through to the desktop
+  set("--idle", `${Math.max(1, Math.round(opacityOf(spec) * 100))}%`);
   const round = isRounded(spec);
   root.dataset.sharp = round ? "0" : "1";
   set("--radius", round ? `${ROUND_RADIUS[spec.style]}px` : "2px");

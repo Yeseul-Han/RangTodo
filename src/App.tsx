@@ -9,8 +9,8 @@ import {
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
+  MonitorDown,
   Pin,
-  PinOff,
   Settings as SettingsIcon,
   Sticker as StickerIcon,
   X,
@@ -520,6 +520,14 @@ export default function App() {
   );
   const stickerUrls = useStickerUrls(useMemo(() => [...new Set(stickers.map((x) => x.file))], [stickers]));
   const selectedSticker = shownStickers.find((x) => x.id === stickerSel) ?? null;
+  /** Stickers per view, visible or not (the theme panel saves all of them) */
+  const stickerCounts = useMemo(
+    () => ({
+      week: stickers.filter((x) => (x.view ?? "week") === "week").length,
+      day: stickers.filter((x) => x.view === "day").length,
+    }),
+    [stickers],
+  );
 
   function commitSticker(next: Sticker) {
     setStickerDraft(null);
@@ -851,6 +859,19 @@ export default function App() {
             selected={selectedSticker}
             count={shownStickers.length}
             onAdd={(files) => addStickers(files)}
+            onClearAll={() => {
+              const ids = new Set(shownStickers.map((x) => x.id));
+              setConfirmReq({
+                title: "스티커를 정말 다 지우시겠어요?",
+                message: `${view === "week" ? "주간" : "하루"} 보기의 스티커 ${ids.size}개가 사라져요. 저장한 테마 안의 스티커는 그대로예요.`,
+                confirmLabel: "전부 지우기",
+                danger: true,
+                onConfirm: () => {
+                  stickerHist.set(stickers.filter((x) => !ids.has(x.id)));
+                  setStickerSel(null);
+                },
+              });
+            }}
             onChange={(s, commit) => (commit ? commitSticker(s) : setStickerDraft(s))}
             onDelete={deleteSticker}
             onDone={exitStickerMode}
@@ -864,7 +885,7 @@ export default function App() {
           data-tip={pinned ? "위젯 모드로" : "항상 위로"}
           onClick={togglePin}
         >
-          {pinned ? <Pin size={16} /> : <PinOff size={16} />}
+          {pinned ? <MonitorDown size={16} /> : <Pin size={16} />}
         </button>
       </footer>
 
@@ -895,20 +916,6 @@ export default function App() {
             setToday(gridToday(g));
           }}
           onAutostart={toggleAutostart}
-          stickerCount={stickers.length}
-          locked={locked}
-          onClearStickers={() =>
-            setConfirmReq({
-              title: "스티커를 정말 다 지우시겠어요?",
-              message: `붙여 둔 스티커 ${stickers.length}개가 모두 사라져요. 저장해 둔 테마 안의 스티커는 그대로예요.`,
-              confirmLabel: "전부 지우기",
-              danger: true,
-              onConfirm: () => {
-                stickerHist.set([]);
-                setStickerSel(null);
-              },
-            })
-          }
           onTutorial={() => {
             setOpenPanel(null);
             setTutorialOpen(true);
@@ -934,7 +941,7 @@ export default function App() {
           spec={theme}
           slots={themeSlots}
           onChange={setTheme}
-          stickerCount={stickers.length}
+          stickerCounts={stickerCounts}
           ask={setConfirmReq}
           onSaveNew={(name, withStickers) =>
             setThemeSlots((list) => [

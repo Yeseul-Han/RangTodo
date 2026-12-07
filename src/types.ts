@@ -68,7 +68,9 @@ export interface ThemeSpec {
   presetId?: string;
   /** Custom background color; unset = derived from the palette and style */
   bg?: string;
-  /** Background opacity while idle on the desktop, 0.1–1; unset = the style's default */
+  /** Text color the user picked, used as is (no contrast push); unset = automatic */
+  textColor?: string;
+  /** Background opacity, 0–1; unset = the style's default */
   idle?: number;
   /** 0 = sharp corners, > 0 = rounded (older themes stored px); unset = the style's default */
   radius?: number;

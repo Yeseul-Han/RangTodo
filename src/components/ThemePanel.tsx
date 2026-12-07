@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Save, Trash2 } from "lucide-react";
+import { Download, Save, Search, Trash2, X } from "lucide-react";
 import type { ThemeSlot, ThemeSpec } from "../types";
-import { DEFAULT_IDLE, PRESETS, ROUND_RADIUS, STYLES, STYLE_PRESETS, isRounded, presetSpec, resolvePalette } from "../themes";
-import { FONT_CHOICES, fontInstalled } from "../lib/fonts";
+import { PRESETS, ROUND_RADIUS, STYLES, STYLE_PRESETS, isRounded, opacityOf, presetSpec, resolvePalette } from "../themes";
+import { listFonts, type FontOption } from "../lib/fonts";
 import { parsePaletteInput } from "../lib/color";
 import type { AskConfirm } from "./ConfirmDialog";
 
@@ -12,7 +12,8 @@ interface Props {
   onChange: (spec: ThemeSpec) => void;
   /** withStickers: also store the current sticker layout */
   onSaveNew: (name: string, withStickers: boolean) => void;
-  stickerCount: number;
+  /** Stickers per view (all of them are saved with a theme, visible or not) */
+  stickerCounts: { week: number; day: number };
   onOverwrite: (id: string, withStickers: boolean) => void;
   onLoad: (id: string) => void;
   onDelete: (id: string) => void;
@@ -30,21 +31,54 @@ function Stripe({ colors }: { colors: string[] }) {
   );
 }
 
-/** Style, palette presets, custom colors (pickers, Colorhunt link, HEX), and saved looks. */
-/** The parts of a look that stay when the palette changes. */
-const lookOf = (s: ThemeSpec) => ({ bg: s.bg, idle: s.idle, radius: s.radius, font: s.font });
+/** Saved themes are tiny, but past this the list gets hard to use. */
+export const MAX_THEME_SLOTS = 30;
+/** Saved themes shown in the panel; the rest open in a list. */
+const SLOTS_SHOWN = 3;
 
+const styleName = (id: ThemeSpec["style"]) => STYLES.find((s) => s.id === id)?.name ?? id;
+
+/** "스티커 3개" or "주간 2 · 하루 1" */
+function stickerLabel(c: { week: number; day: number }) {
+  if (!c.week || !c.day) return `${c.week + c.day}개`;
+  return `주간 ${c.week} · 하루 ${c.day}`;
+}
+
+/** The parts of a look that stay when the palette's own colors are edited. */
+const lookOf = (s: ThemeSpec) => ({ bg: s.bg, textColor: s.textColor, idle: s.idle, radius: s.radius, font: s.font });
+
+/** Saved looks first, then style, palette presets, custom colors (pickers, Colorhunt link, HEX), text/background, font. */
 export function ThemePanel(props: Props) {
-  const { spec, slots, onChange, onSaveNew, onOverwrite, onLoad, onDelete, onClose, ask, stickerCount } = props;
+  const { spec, slots, onChange, onSaveNew, onOverwrite, onLoad, onDelete, onClose, ask, stickerCounts } = props;
+  const stickerCount = stickerCounts.week + stickerCounts.day;
   const [withStickers, setWithStickers] = useState(true);
-  const [fontText, setFontText] = useState("");
-  const fonts = useMemo(() => FONT_CHOICES.filter((f) => fontInstalled(f.family)), []);
+  const [fontQuery, setFontQuery] = useState("");
+  const [fonts, setFonts] = useState<FontOption[]>([]);
+  const [allSlots, setAllSlots] = useState(false);
   const palette = resolvePalette(spec);
-  const style = STYLES.find((s) => s.id === spec.style) ?? STYLES[0];
   const presetBg = PRESETS.find((p) => p.id === spec.presetId)?.bg;
   const rounded = isRounded(spec);
-  const opacity = spec.idle ?? DEFAULT_IDLE[spec.style];
+  const opacity = opacityOf(spec);
+  const recent = useMemo(() => [...slots].sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0)), [slots]);
+  const full = slots.length >= MAX_THEME_SLOTS;
+
+  useEffect(() => {
+    let alive = true;
+    listFonts().then((f) => alive && setFonts(f));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const fontMatches = useMemo(() => {
+    const q = fontQuery.trim().toLowerCase();
+    if (!q) return [];
+    return fonts.filter((f) => f.family.toLowerCase().includes(q) || f.label.toLowerCase().includes(q)).slice(0, 40);
+  }, [fonts, fontQuery]);
+  const fontLabel = spec.font ? (fonts.find((f) => f.family === spec.font)?.label ?? spec.font) : "기본";
   const ref = useRef<HTMLDivElement>(null);
+  const allSlotsRef = useRef(false);
+  allSlotsRef.current = allSlots;
   const [paste, setPaste] = useState("");
   const [name, setName] = useState("");
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
@@ -54,7 +88,11 @@ export function ThemePanel(props: Props) {
       const t = e.target as HTMLElement;
       if (!ref.current?.contains(t) && !t.closest("[data-theme-toggle], [data-confirm]")) onClose();
     };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector("[data-confirm]")) return;
+      if (allSlotsRef.current) setAllSlots(false);
+      else onClose();
+    };
     window.addEventListener("pointerdown", close, true);
     window.addEventListener("keydown", esc);
     return () => {
@@ -81,21 +119,9 @@ export function ThemePanel(props: Props) {
     setNotice({ text: "적용했어요" });
   }
 
-  function applyFont() {
-    const f = fontText.trim().replace(/^["']|["']$/g, "");
-    if (!f) return;
-    if (!fontInstalled(f)) {
-      setNotice({ text: `"${f}" 글꼴을 이 컴퓨터에서 찾지 못했어요. 설치된 글꼴 이름을 정확히 넣어 주세요.`, error: true });
-      return;
-    }
-    onChange({ ...spec, font: f });
-    setFontText("");
-    setNotice({ text: `"${f}" 글꼴을 적용했어요` });
-  }
-
   function saveNew() {
     const n = name.trim();
-    if (!n) return;
+    if (!n || full) return;
     onSaveNew(n, withStickers && stickerCount > 0);
     setName("");
     setNotice({ text: `"${n}" 저장했어요` });
@@ -109,7 +135,7 @@ export function ThemePanel(props: Props) {
         title: `"${slot.name}"에 덮어쓸까요?`,
         message:
           withStickers && stickerCount > 0
-            ? `저장돼 있던 테마가 지금 테마와 스티커 ${stickerCount}개로 바뀌어요.`
+            ? `저장돼 있던 테마가 지금 테마와 스티커(${stickerLabel(stickerCounts)})로 바뀌어요.`
             : "저장돼 있던 테마가 지금 테마로 바뀌어요. (스티커는 저장하지 않아요)",
         confirmLabel: "덮어쓰기",
         onConfirm: () => {
@@ -131,9 +157,66 @@ export function ThemePanel(props: Props) {
     }
   }
 
+  const slotRow = (s: ThemeSlot) => (
+    <div key={s.id} className="slot">
+      <Stripe colors={s.spec.colors} />
+      <div className="slot-info">
+        <div className="slot-name">{s.name}</div>
+        <div className="slot-meta">
+          {styleName(s.spec.style)}
+          {s.stickers?.length ? ` · 스티커 ${s.stickers.length}개` : ""}
+        </div>
+      </div>
+      <button className="chip" onClick={() => onLoad(s.id)} data-tip="이 테마로">
+        <Download size={13} /> 불러오기
+      </button>
+      <button className="chip" onClick={() => act(s.id, "overwrite")} data-tip="지금 테마로 덮어쓰기">
+        <Save size={13} />
+      </button>
+      <button className="chip chip-danger" onClick={() => act(s.id, "delete")} data-tip="삭제">
+        <Trash2 size={13} />
+      </button>
+    </div>
+  );
+
   return (
     <div ref={ref} className="panel theme-panel" onKeyDown={(e) => e.stopPropagation()}>
       <div className="panel-title">테마</div>
+
+      <div className="theme-section">
+        <div className="section-head">
+          <span className="section-label">내 테마</span>
+          {slots.length > SLOTS_SHOWN && (
+            <button className="link-btn" onClick={() => setAllSlots(true)}>
+              전체 {slots.length}개
+            </button>
+          )}
+        </div>
+        {slots.length === 0 && <div className="panel-empty">저장된 테마가 없어요.</div>}
+        <div className="slot-list">{recent.slice(0, SLOTS_SHOWN).map(slotRow)}</div>
+        <div className="row">
+          <input
+            className="field"
+            placeholder={full ? `${MAX_THEME_SLOTS}개까지 저장돼요` : "새 이름 (예: 시험기간)"}
+            value={name}
+            disabled={full}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && saveNew()}
+          />
+          <button className="btn btn-primary" onClick={saveNew} disabled={full}>
+            지금 테마 저장
+          </button>
+        </div>
+        <label className={`checkbox ${stickerCount ? "" : "is-disabled"}`}>
+          <input
+            type="checkbox"
+            checked={withStickers && stickerCount > 0}
+            disabled={stickerCount === 0}
+            onChange={(e) => setWithStickers(e.target.checked)}
+          />
+          스티커도 함께 저장 {stickerCount > 0 ? `(${stickerLabel(stickerCounts)})` : "(스티커 없음)"}
+        </label>
+      </div>
 
       <div className="theme-section">
         <div className="section-label">스타일</div>
@@ -197,127 +280,126 @@ export function ThemePanel(props: Props) {
             적용
           </button>
         </div>
-        <div className="panel-sub">글자 색은 잘 보이게 자동으로 맞춰요.</div>
       </div>
 
       <div className="theme-section">
-        <div className="section-label">배경</div>
+        <div className="section-label">글자 · 배경</div>
         <div className="row">
+          <span className="row-label">글자</span>
+          <label className="color-pick color-pick-sm" data-tip="글자색" style={{ background: palette.text }}>
+            <input type="color" value={palette.text.toLowerCase()} onChange={(e) => onChange({ ...spec, textColor: e.target.value.toUpperCase() })} />
+          </label>
+          <button className={`toggle ${spec.textColor ? "" : "is-on"}`} onClick={() => onChange({ ...spec, textColor: undefined })} data-tip="잘 보이게 자동">
+            자동
+          </button>
+          <span className="spacer" />
+          <span className="row-label">배경</span>
           <label className="color-pick color-pick-sm" data-tip="배경색" style={{ background: palette.surface }}>
             <input type="color" value={palette.surface.toLowerCase()} onChange={(e) => onChange({ ...spec, bg: e.target.value.toUpperCase() })} />
           </label>
           <button className={`toggle ${spec.bg === presetBg ? "is-on" : ""}`} onClick={() => onChange({ ...spec, bg: presetBg })} data-tip="팔레트 기본색">
             기본
           </button>
-          <span className="spacer" />
+        </div>
+        <label className="slider-row">
+          <span>투명도</span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={Math.round(opacity * 100)}
+            onChange={(e) => onChange({ ...spec, idle: Number(e.target.value) / 100 })}
+          />
+          <span className="slider-val">{Math.round(opacity * 100)}%</span>
+        </label>
+        <div className="row">
+          <span className="row-label">모서리</span>
           <button className={`toggle ${rounded ? "" : "is-on"}`} onClick={() => onChange({ ...spec, radius: 0 })}>
             네모
           </button>
-          <button
-            className={`toggle ${rounded ? "is-on" : ""}`}
-            onClick={() => onChange({ ...spec, radius: ROUND_RADIUS[spec.style] })}
-          >
+          <button className={`toggle ${rounded ? "is-on" : ""}`} onClick={() => onChange({ ...spec, radius: ROUND_RADIUS[spec.style] })}>
             둥글게
           </button>
         </div>
-        {style.sheer && (
-          <label className="slider-row">
-            <span>투명도</span>
-            <input
-              type="range"
-              min={20}
-              max={100}
-              value={Math.round(opacity * 100)}
-              onChange={(e) => onChange({ ...spec, idle: Number(e.target.value) / 100 })}
-            />
-            <span className="slider-val">{Math.round(opacity * 100)}%</span>
-          </label>
+      </div>
+
+      <div className="theme-section">
+        <div className="section-head">
+          <span className="section-label">글꼴</span>
+          <span className="font-now" style={{ fontFamily: "var(--font)" }}>
+            {fontLabel}
+          </span>
+          {spec.font && (
+            <button className="link-btn" onClick={() => onChange({ ...spec, font: undefined })}>
+              기본으로
+            </button>
+          )}
+        </div>
+        <div className="search-field">
+          <Search size={13} />
+          <input
+            className="field"
+            placeholder={fonts.length ? `글꼴 검색 (${fonts.length}개)` : "글꼴 검색"}
+            value={fontQuery}
+            onChange={(e) => setFontQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && fontMatches[0]) {
+                onChange({ ...spec, font: fontMatches[0].family });
+                setFontQuery("");
+              }
+            }}
+          />
+        </div>
+        {fontQuery.trim() ? (
+          <div className="font-list">
+            {fontMatches.length === 0 && <div className="panel-empty">찾는 글꼴이 없어요.</div>}
+            {fontMatches.map((f) => (
+              <button
+                key={f.family}
+                className={`font-item ${spec.font === f.family ? "is-on" : ""}`}
+                style={{ fontFamily: `"${f.family}"` }}
+                onClick={() => {
+                  onChange({ ...spec, font: f.family });
+                  setFontQuery("");
+                }}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="font-chips">
+            {fonts.slice(0, 8).map((f) => (
+              <button
+                key={f.family}
+                className={`toggle ${spec.font === f.family ? "is-on" : ""}`}
+                style={{ fontFamily: `"${f.family}"` }}
+                onClick={() => onChange({ ...spec, font: f.family })}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         )}
       </div>
 
-      <div className="theme-section">
-        <div className="section-label">글꼴</div>
-        <select
-          className="field"
-          value={spec.font && fonts.some((f) => f.family === spec.font) ? spec.font : spec.font ? "__custom" : ""}
-          onChange={(e) => {
-            const v = e.target.value;
-            if (v !== "__custom") onChange({ ...spec, font: v || undefined });
-          }}
-          style={{ fontFamily: "var(--font)" }}
-        >
-          <option value="">기본</option>
-          {fonts.map((f) => (
-            <option key={f.family} value={f.family} style={{ fontFamily: `"${f.family}"` }}>
-              {f.label}
-            </option>
-          ))}
-          {spec.font && !fonts.some((f) => f.family === spec.font) && <option value="__custom">{spec.font}</option>}
-        </select>
-        <div className="row">
-          <input
-            className="field"
-            placeholder="다른 글꼴 이름 직접 입력"
-            value={fontText}
-            onChange={(e) => setFontText(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && applyFont()}
-          />
-          <button className="btn" onClick={applyFont}>
-            적용
-          </button>
-        </div>
-      </div>
+      {notice && <div className={notice.error ? "error" : "panel-notice"}>{notice.text}</div>}
 
-      <div className="theme-section">
-        <div className="section-label">내 테마</div>
-        {slots.length === 0 && <div className="panel-empty">저장된 테마가 없어요.</div>}
-        <div className="slot-list">
-          {slots.map((s) => (
-            <div key={s.id} className="slot">
-              <Stripe colors={s.spec.colors} />
-              <div className="slot-info">
-                <div className="slot-name">{s.name}</div>
-                <div className="slot-meta">
-                  {s.spec.style === "paper" ? "종이" : "Glass"}
-                  {s.stickers?.length ? ` · 스티커 ${s.stickers.length}개` : ""}
-                </div>
-              </div>
-              <button className="chip" onClick={() => onLoad(s.id)} title="이 테마로 바꾸기">
-                <Download size={13} /> 불러오기
-              </button>
-              <button className="chip" onClick={() => act(s.id, "overwrite")} title="지금 테마로 덮어쓰기">
-                <Save size={13} /> 덮어쓰기
-              </button>
-              <button className="chip chip-danger" onClick={() => act(s.id, "delete")} title="삭제">
-                <Trash2 size={13} />
+      {allSlots && (
+        <div className="overlay overlay-fixed" onPointerDown={() => setAllSlots(false)}>
+          <div className="dialog slots-dialog" onPointerDown={(e) => e.stopPropagation()}>
+            <div className="section-head">
+              <span className="panel-title">내 테마 {slots.length}개</span>
+              <span className="spacer" />
+              <button className="icon-btn" onClick={() => setAllSlots(false)} data-tip="닫기">
+                <X size={15} />
               </button>
             </div>
-          ))}
+            <div className="slot-list slot-list-all">{recent.map(slotRow)}</div>
+            <div className="panel-sub">{MAX_THEME_SLOTS}개까지 저장할 수 있어요.</div>
+          </div>
         </div>
-        <div className="row">
-          <input
-            className="field"
-            placeholder="새 이름 (예: 시험기간)"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && saveNew()}
-          />
-          <button className="btn btn-primary" onClick={saveNew}>
-            지금 테마 저장
-          </button>
-        </div>
-        <label className={`checkbox ${stickerCount ? "" : "is-disabled"}`}>
-          <input
-            type="checkbox"
-            checked={withStickers && stickerCount > 0}
-            disabled={stickerCount === 0}
-            onChange={(e) => setWithStickers(e.target.checked)}
-          />
-          스티커도 함께 저장 {stickerCount > 0 ? `(${stickerCount}개)` : "(지금 스티커 없음)"}
-        </label>
-      </div>
-
-      {notice && <div className={notice.error ? "error" : "panel-notice"}>{notice.text}</div>}
+      )}
     </div>
   );
 }
