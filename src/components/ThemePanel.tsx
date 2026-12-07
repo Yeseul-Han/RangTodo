@@ -86,6 +86,7 @@ export function ThemePanel(props: Props) {
   const ownImage = spec.image && !isPresetImage(spec.image) ? spec.image : undefined;
   const ownUrl = useImageUrl(ownImage);
   const imageRef = useRef<HTMLInputElement>(null);
+  const imageCredit = BG_PRESETS.find((b) => spec.image === `preset:${b.id}`)?.credit;
 
   /** Pictures want to be seen: opacity goes up to at least 90% when one is picked. */
   function setImage(image: string | undefined, bg?: string) {
@@ -417,6 +418,7 @@ export function ThemePanel(props: Props) {
             }}
           />
         </div>
+        {imageCredit && <div className="image-credit">사진: {imageCredit}</div>}
         {spec.image && (
           <label className="slider-row">
             <span>사진 가림</span>

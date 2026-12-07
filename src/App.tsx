@@ -51,7 +51,7 @@ import {
 } from "./lib/storage";
 import * as T from "./lib/tasks";
 import { DAY_NAMES, clamp, mondayOf, setClock12 } from "./lib/time";
-import { isPresetImage, useImageUrl } from "./lib/backgrounds";
+import { BG_PRESETS, isPresetImage, useImageUrl } from "./lib/backgrounds";
 import type { Block, DayIndex, GridSettings, Sticker, Task, ThemeSlot, ThemeSpec } from "./types";
 import "./App.css";
 
@@ -204,6 +204,7 @@ export default function App() {
 
   const isSheer = opacityOf(theme) < SHEER_BELOW;
   const bgUrl = useImageUrl(theme.image);
+  const bgCredit = bgUrl ? BG_PRESETS.find((b) => theme.image === `preset:${b.id}`)?.credit : undefined;
   const listOnly = !!panel.listOnly;
 
   // The list gives way before the timetable gets too narrow to read.
@@ -888,7 +889,8 @@ export default function App() {
             onDone={exitStickerMode}
           />
         ) : (
-          <span className="spacer" />
+          // A shipped photo's credit stays visible while it is the background (CC BY 4.0)
+          <span className="spacer bg-credit">{bgCredit && `사진: ${bgCredit}`}</span>
         )}
         <button
           data-tour="pin"

@@ -1058,3 +1058,6 @@ button {
 }
 .image-pick.is-on { border-color: var(--c-accent); }
 .image-pick:hover { filter: brightness(1.08); }
+.image-credit { font-size: 11px; color: var(--c-sub); }
+/* Photo credit on the widget itself (CC BY: it must stay visible while the photo is shown) */
+.bg-credit { padding-left: 8px; font-size: 10px; color: var(--c-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

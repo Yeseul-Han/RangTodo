@@ -84,7 +84,8 @@ src/
                           normalizeTime(오전/오후·am/pm도), parseTime, snapTo, mondayOf, DAY_NAMES). App이 렌더마다 setClock12 호출
     layout.ts             겹치는 블록 나란히 배치 계산
     fonts.ts              추천 글꼴, 설치 여부 확인(fontInstalled: 캔버스 너비 비교), listFonts(Rust list_fonts + 확인)
-    backgrounds.ts        배경 사진: 기본 사진(캔버스로 그림, BG_PRESETS), useImageUrl, 평균색(averageColor)
+    backgrounds.ts        배경 사진: 기본 사진(BG_PRESETS: 실사 src + credit, 또는 캔버스로 그림), useImageUrl, 평균색(averageColor)
+  assets/backgrounds/     앱에 넣는 실사 사진 (hubble-stars.jpg = ESA/Hubble & NASA, CC BY 4.0. 출처 표시 필수)
     color.ts              색 계산 (HEX↔RGB↔HSL, 섞기, WCAG 대비, darkenUntil, Colorhunt 링크·색 코드 파싱)
     tasks.ts              할일 모델. 이번 주 상태(체크, 놓임, 지난 일)는 저장하지 않고 계산한다. 모든 수정은 여기 순수 함수로
     storage.ts            저장 형식(SavedState v7), v1~v6 변환, Rust 저장 명령 호출, 스티커 파일 저장·읽기·정리

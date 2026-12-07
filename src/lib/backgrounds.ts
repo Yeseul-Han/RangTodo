@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { readStickerUrl } from "./storage";
 import { rgbToHex } from "./color";
+import hubbleStars from "../assets/backgrounds/hubble-stars.jpg";
 
 /**
  * Background pictures behind the widget. Built-in ones are painted on a canvas at runtime
@@ -12,7 +13,12 @@ export interface BackgroundPreset {
   name: string;
   /** Sheet color that suits the picture (text contrast is computed against it) */
   bg: string;
-  paint: (c: CanvasRenderingContext2D, w: number, h: number, rnd: () => number) => void;
+  /** A real photo shipped with the app (src/assets/backgrounds) ... */
+  src?: string;
+  /** ... and its credit line, which must stay visible while it is used (CC BY 4.0) */
+  credit?: string;
+  /** ... or a picture painted at runtime */
+  paint?: (c: CanvasRenderingContext2D, w: number, h: number, rnd: () => number) => void;
 }
 
 const W = 1600;
@@ -101,6 +107,14 @@ function hills(c: CanvasRenderingContext2D, w: number, h: number, rnd: () => num
 }
 
 export const BG_PRESETS: BackgroundPreset[] = [
+  {
+    // https://esahubble.org/images/potw1624a/ — 1920x1200 wallpaper, resized to 1600x1000. CC BY 4.0
+    id: "hubble-stars",
+    name: "별 (허블 사진)",
+    bg: "#0C0B12",
+    src: hubbleStars,
+    credit: "ESA/Hubble & NASA",
+  },
   {
     id: "night",
     name: "밤하늘",
@@ -198,11 +212,12 @@ export function presetImageUrl(id: string): Promise<string> {
   if (!p) {
     p = new Promise<string>((resolve, reject) => {
       const preset = BG_PRESETS.find((b) => b.id === id);
+      if (preset?.src) return resolve(preset.src);
       const canvas = document.createElement("canvas");
       canvas.width = W;
       canvas.height = H;
       const ctx = canvas.getContext("2d");
-      if (!preset || !ctx) return reject(new Error(`no background ${id}`));
+      if (!preset?.paint || !ctx) return reject(new Error(`no background ${id}`));
       preset.paint(ctx, W, H, seeded(id.length * 7919 + id.charCodeAt(0)));
       canvas.toBlob((b) => (b ? resolve(URL.createObjectURL(b)) : reject(new Error("toBlob failed"))), "image/jpeg", 0.9);
     });
