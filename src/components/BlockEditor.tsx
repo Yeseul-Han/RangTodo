@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Repeat } from "lucide-react";
 import type { DayIndex, GridSettings, Task } from "../types";
-import { DAY_NAMES, formatTime, parseTime } from "../lib/time";
+import { DAY_NAMES, formatHHMM, parseTime } from "../lib/time";
 import { TimeInput } from "./TimeInput";
 
 interface Props {
@@ -21,8 +21,8 @@ export function BlockEditor({ task, isNew, grid, onSave, onDelete, onUnplace, on
   const [memo, setMemo] = useState(task.memo ?? "");
   const [repeat, setRepeat] = useState(task.repeat);
   const [day, setDay] = useState<DayIndex>(task.slot?.day ?? 0);
-  const [start, setStart] = useState(task.slot ? formatTime(task.slot.start) : "");
-  const [end, setEnd] = useState(task.slot ? formatTime(task.slot.end) : "");
+  const [start, setStart] = useState(task.slot ? formatHHMM(task.slot.start) : "");
+  const [end, setEnd] = useState(task.slot ? formatHHMM(task.slot.end) : "");
   const [color, setColor] = useState(task.color);
   const [error, setError] = useState("");
   const titleRef = useRef<HTMLInputElement>(null);

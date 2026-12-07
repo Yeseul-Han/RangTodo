@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Save, Search, Trash2, X } from "lucide-react";
+import { Download, ImagePlus, Save, Search, Trash2, X } from "lucide-react";
 import type { ThemeSlot, ThemeSpec } from "../types";
-import { PRESETS, ROUND_RADIUS, STYLES, STYLE_PRESETS, isRounded, opacityOf, presetSpec, resolvePalette } from "../themes";
+import { BG_PRESETS, averageColor, presetImageUrl, useImageUrl, isPresetImage } from "../lib/backgrounds";
+import { saveStickerFile, stickerExt } from "../lib/storage";
+import { DEFAULT_VEIL, PRESETS, ROUND_RADIUS, STYLES, STYLE_PRESETS, isRounded, opacityOf, presetSpec, resolvePalette } from "../themes";
 import { listFonts, type FontOption } from "../lib/fonts";
 import { parsePaletteInput } from "../lib/color";
 import type { AskConfirm } from "./ConfirmDialog";
@@ -45,7 +47,32 @@ function stickerLabel(c: { week: number; day: number }) {
 }
 
 /** The parts of a look that stay when the palette's own colors are edited. */
-const lookOf = (s: ThemeSpec) => ({ bg: s.bg, textColor: s.textColor, idle: s.idle, radius: s.radius, font: s.font });
+const lookOf = (s: ThemeSpec) => ({
+  bg: s.bg,
+  textColor: s.textColor,
+  idle: s.idle,
+  radius: s.radius,
+  font: s.font,
+  image: s.image,
+  imageVeil: s.imageVeil,
+});
+/** A background picture carries its own sheet color and opacity across palette / style changes. */
+const imageLook = (s: ThemeSpec) => (s.image ? { image: s.image, imageVeil: s.imageVeil, bg: s.bg, idle: s.idle } : {});
+
+/** Thumbnails of the built-in pictures, painted once */
+function usePresetThumbs() {
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let alive = true;
+    BG_PRESETS.forEach((b) =>
+      presetImageUrl(b.id).then((u) => alive && setUrls((cur) => ({ ...cur, [b.id]: u }))),
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return urls;
+}
 
 /** Saved looks first, then style, palette presets, custom colors (pickers, Colorhunt link, HEX), text/background, font. */
 export function ThemePanel(props: Props) {
@@ -55,6 +82,32 @@ export function ThemePanel(props: Props) {
   const [fontQuery, setFontQuery] = useState("");
   const [fonts, setFonts] = useState<FontOption[]>([]);
   const [allSlots, setAllSlots] = useState(false);
+  const thumbs = usePresetThumbs();
+  const ownImage = spec.image && !isPresetImage(spec.image) ? spec.image : undefined;
+  const ownUrl = useImageUrl(ownImage);
+  const imageRef = useRef<HTMLInputElement>(null);
+
+  /** Pictures want to be seen: opacity goes up to at least 90% when one is picked. */
+  function setImage(image: string | undefined, bg?: string) {
+    if (!image) return onChange({ ...spec, image: undefined, imageVeil: undefined });
+    onChange({ ...spec, image, bg: bg ?? spec.bg, textColor: undefined, idle: Math.max(opacityOf(spec), 0.9) });
+  }
+
+  async function pickImage(file: File) {
+    const ext = stickerExt(file.type);
+    if (!ext) return setNotice({ text: "그림 파일(PNG, JPG, GIF, WEBP, BMP)만 쓸 수 있어요.", error: true });
+    try {
+      const bytes = await file.arrayBuffer();
+      const url = URL.createObjectURL(new Blob([bytes], { type: file.type }));
+      const avg = await averageColor(url);
+      URL.revokeObjectURL(url);
+      const name = await saveStickerFile(bytes, ext);
+      setImage(name, avg);
+    } catch (e) {
+      console.error(e);
+      setNotice({ text: "사진을 넣지 못했어요.", error: true });
+    }
+  }
   const palette = resolvePalette(spec);
   const presetBg = PRESETS.find((p) => p.id === spec.presetId)?.bg;
   const rounded = isRounded(spec);
@@ -180,7 +233,7 @@ export function ThemePanel(props: Props) {
   );
 
   return (
-    <div ref={ref} className="panel theme-panel" onKeyDown={(e) => e.stopPropagation()}>
+    <div ref={ref} className="panel theme-panel" onKeyDown={(e) => e.key !== "Escape" && e.stopPropagation()}>
       <div className="panel-title">테마</div>
 
       <div className="theme-section">
@@ -227,7 +280,9 @@ export function ThemePanel(props: Props) {
               className={`toggle ${spec.style === s.id ? "is-on" : ""}`}
               data-tip={s.tip}
               // Each style starts from its own default palette, corners and opacity; the font stays.
-              onClick={() => s.id !== spec.style && onChange({ ...presetSpec(STYLE_PRESETS[s.id][0], s.id), font: spec.font })}
+              onClick={() =>
+                s.id !== spec.style && onChange({ ...presetSpec(STYLE_PRESETS[s.id][0], s.id), font: spec.font, ...imageLook(spec) })
+              }
             >
               {s.name}
             </button>
@@ -243,7 +298,9 @@ export function ThemePanel(props: Props) {
               key={p.id}
               className={`preset ${spec.presetId === p.id ? "is-on" : ""}`}
               title={p.colors.join(" ")}
-              onClick={() => onChange({ ...presetSpec(p, spec.style), idle: spec.idle, radius: spec.radius, font: spec.font })}
+              onClick={() =>
+                onChange({ ...presetSpec(p, spec.style), idle: spec.idle, radius: spec.radius, font: spec.font, ...imageLook(spec) })
+              }
             >
               <Stripe colors={p.colors} />
               <span className="preset-name">{p.name}</span>
@@ -321,6 +378,58 @@ export function ThemePanel(props: Props) {
             둥글게
           </button>
         </div>
+      </div>
+
+      <div className="theme-section">
+        <div className="section-label">배경 사진</div>
+        <div className="image-grid">
+          <button className={`image-pick image-none ${spec.image ? "" : "is-on"}`} onClick={() => setImage(undefined)}>
+            없음
+          </button>
+          {BG_PRESETS.map((b) => (
+            <button
+              key={b.id}
+              className={`image-pick ${spec.image === `preset:${b.id}` ? "is-on" : ""}`}
+              style={thumbs[b.id] ? { backgroundImage: `url("${thumbs[b.id]}")` } : undefined}
+              onClick={() => setImage(`preset:${b.id}`, b.bg)}
+              data-tip={b.name}
+            />
+          ))}
+          {ownImage && (
+            <button
+              className="image-pick is-on"
+              style={ownUrl ? { backgroundImage: `url("${ownUrl}")` } : undefined}
+              data-tip="내 사진"
+            />
+          )}
+          <button className="image-pick image-add" onClick={() => imageRef.current?.click()} data-tip="내 사진 고르기">
+            <ImagePlus size={15} />
+          </button>
+          <input
+            ref={imageRef}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp,image/bmp"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) pickImage(f);
+              e.target.value = "";
+            }}
+          />
+        </div>
+        {spec.image && (
+          <label className="slider-row">
+            <span>사진 가림</span>
+            <input
+              type="range"
+              min={0}
+              max={90}
+              value={Math.round((spec.imageVeil ?? DEFAULT_VEIL) * 100)}
+              onChange={(e) => onChange({ ...spec, imageVeil: Number(e.target.value) / 100 })}
+            />
+            <span className="slider-val">{Math.round((spec.imageVeil ?? DEFAULT_VEIL) * 100)}%</span>
+          </label>
+        )}
       </div>
 
       <div className="theme-section">

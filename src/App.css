@@ -222,6 +222,7 @@ button {
   font-variant-numeric: tabular-nums;
 }
 .time-label:first-child { transform: none; }
+.time-half { display: block; font-size: 8px; line-height: 1; text-align: right; opacity: 0.85; }
 
 .day-cols {
   flex: 1;
@@ -568,7 +569,13 @@ button {
   transition: color 0.3s;
 }
 .tasks-progress.is-complete { color: var(--c-accent); font-weight: 600; }
-.tasks-add { flex: none; font-size: 12px; }
+.tasks-add { flex: none; display: flex; gap: 4px; }
+.tasks-add .field { flex: 1; min-width: 0; font-size: 12px; }
+.tasks-add-btn {
+  flex: none; width: 28px; display: grid; place-items: center;
+  border-radius: 8px; background: var(--c-accent); color: var(--c-on-accent);
+}
+.tasks-add-btn:disabled { background: var(--btn-bg); color: var(--c-sub); cursor: default; }
 .tasks-list {
   flex: 1;
   min-height: 0;
@@ -810,7 +817,9 @@ button {
 .opacity-chip input { width: 70px; accent-color: var(--c-accent); }
 .btn-sm { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 4px 10px; }
 .icon-btn:disabled { opacity: 0.35; cursor: default; }
-.field-time { flex: 0 0 64px !important; text-align: center; font-variant-numeric: tabular-nums; }
+.field-time { flex: 0 0 64px !important; }
+.field-time.is-12 { flex-basis: 86px !important; }
+.field-time { text-align: center; font-variant-numeric: tabular-nums; }
 
 /* Items outside the visible hours */
 .out-badge {
@@ -999,3 +1008,53 @@ button {
 }
 .sticker-help-row { display: flex; justify-content: space-between; gap: 14px; }
 .sticker-help-row span:first-child { color: var(--c-sub); }
+
+/* While decorating, the bars stay above stickers and their handles so every control can be reached */
+.widget.is-decorating > header, .widget.is-decorating > footer { z-index: 16; }
+.widget.is-decorating > footer {
+  background: color-mix(in srgb, var(--c-surface) 88%, transparent);
+  box-shadow: 0 -1px 0 var(--line);
+  text-shadow: none;
+}
+
+/* Too narrow to read even a word (week view squeezed): no title or time, just color + check.
+   It only says "something is here". */
+.block { container-type: inline-size; }
+.block-fill { display: none; }
+@container (max-width: 52px) {
+  .block-title, .block-time, .block-memo { display: none; }
+  .block .check { right: auto; left: calc(50% - 7px); }
+  .block .block-fill { display: block; position: absolute; inset: 0; pointer-events: none; background: color-mix(in srgb, var(--bc) 45%, transparent); }
+}
+
+/* Background picture (theme). Its opacity follows the 투명도 slider; a veil of the sheet color keeps text readable. */
+.widget.has-image { background: transparent; }
+.widget-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background-size: cover;
+  background-position: center;
+  opacity: var(--idle, 100%);
+}
+.widget-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--c-surface) var(--veil, 30%), transparent);
+}
+.image-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.image-pick {
+  height: 38px;
+  border-radius: 6px;
+  background: var(--field-bg) center / cover;
+  border: 2px solid transparent;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  color: var(--c-sub);
+}
+.image-pick.is-on { border-color: var(--c-accent); }
+.image-pick:hover { filter: brightness(1.08); }

@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { normalizeTime } from "../lib/time";
+import { formatTime, isClock12, normalizeTime } from "../lib/time";
+
+/** "15:00" → "오후 3:00" in 12-hour mode; anything unparsable stays as typed */
+function show(v: string) {
+  const n = normalizeTime(v);
+  if (!n || !isClock12()) return v;
+  const [h, m] = n.split(":").map(Number);
+  return formatTime(h + m / 60);
+}
 
 interface Props {
   value: string;
@@ -9,22 +17,23 @@ interface Props {
 }
 
 /**
- * Always-24-hour time field. (<input type="time"> follows the OS locale and shows "03:00 PM".)
- * Type "930", "9:30" or "21"; ↑ / ↓ move by the snap step.
+ * Time field in the app's own format, not the OS locale (<input type="time"> shows "03:00 PM").
+ * The value is always 24-hour "HH:MM"; the text follows the 12/24-hour setting.
+ * Type "930", "9:30", "21", "오후 3" or "3pm"; ↑ / ↓ move by the snap step.
  */
 export function TimeInput({ value, step, onChange }: Props) {
-  const [text, setText] = useState(value);
+  const [text, setText] = useState(() => show(value));
   const [shown, setShown] = useState(value);
   // Follow outside changes (e.g. another field moved this one).
   if (value !== shown) {
     setShown(value);
-    setText(value);
+    setText(show(value));
   }
 
   function commit(raw: string) {
     const v = normalizeTime(raw);
     if (v) {
-      setText(v);
+      setText(show(v));
       setShown(v);
       onChange(v);
     } else {
@@ -43,10 +52,10 @@ export function TimeInput({ value, step, onChange }: Props) {
 
   return (
     <input
-      className="field field-time"
-      inputMode="numeric"
-      placeholder="09:00"
-      maxLength={5}
+      className={`field field-time ${isClock12() ? "is-12" : ""}`}
+      inputMode={isClock12() ? "text" : "numeric"}
+      placeholder={isClock12() ? "오전 9:00" : "09:00"}
+      maxLength={isClock12() ? 9 : 5}
       value={text}
       onChange={(e) => {
         const raw = e.target.value;

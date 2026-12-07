@@ -219,7 +219,14 @@ fn save_window_on_change(app: &tauri::App) {
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(600));
             if latest.load(Ordering::SeqCst) == n {
-                let _ = handle.save_window_state(WINDOW_FLAGS);
+                // Save on the main thread. From this thread it deadlocks: save_window_state holds the
+                // plugin's cache lock while asking the main thread for the window size, and the main
+                // thread may be in the plugin's own Resized handler waiting for that same lock
+                // → the window freezes ("Not Responding") while being resized.
+                let h = handle.clone();
+                let _ = handle.run_on_main_thread(move || {
+                    let _ = h.save_window_state(WINDOW_FLAGS);
+                });
             }
         });
     });

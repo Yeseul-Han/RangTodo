@@ -84,6 +84,18 @@ export function SettingsPanel(props: Props) {
       </div>
 
       <div className="theme-section">
+        <div className="section-label">시간 표시</div>
+        <div className="row">
+          <button className={`toggle ${grid.clock12 ? "" : "is-on"}`} onClick={() => onGrid({ ...grid, clock12: false })}>
+            24시간 (15:00)
+          </button>
+          <button className={`toggle ${grid.clock12 ? "is-on" : ""}`} onClick={() => onGrid({ ...grid, clock12: true })}>
+            오전·오후 (오후 3:00)
+          </button>
+        </div>
+      </div>
+
+      <div className="theme-section">
         <div className="section-label">끌 때 맞춰지는 단위</div>
         <div className="row">
           {SNAPS.map((s) => (

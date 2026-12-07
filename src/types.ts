@@ -76,6 +76,10 @@ export interface ThemeSpec {
   radius?: number;
   /** Font family name; unset = the default stack */
   font?: string;
+  /** Background picture: "preset:<id>" (lib/backgrounds) or a file in the stickers folder; unset = plain color */
+  image?: string;
+  /** How much of the sheet color covers the picture, 0–0.9; unset = 0.3 */
+  imageVeil?: number;
 }
 
 /**
@@ -129,4 +133,6 @@ export interface GridSettings {
   endHour: number;
   /** Snap step in hours (0.25, 0.5, 1) */
   snap: number;
+  /** Show times as 오전/오후 1–12 instead of 0–23 (display only; stored times are unchanged) */
+  clock12?: boolean;
 }

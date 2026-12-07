@@ -50,7 +50,8 @@ import {
   type ViewMode,
 } from "./lib/storage";
 import * as T from "./lib/tasks";
-import { DAY_NAMES, clamp, mondayOf } from "./lib/time";
+import { DAY_NAMES, clamp, mondayOf, setClock12 } from "./lib/time";
+import { isPresetImage, useImageUrl } from "./lib/backgrounds";
 import type { Block, DayIndex, GridSettings, Sticker, Task, ThemeSlot, ThemeSpec } from "./types";
 import "./App.css";
 
@@ -137,6 +138,8 @@ export default function App() {
   const tasks = history.value;
   const [slots, setSlots] = useState<RoutineSlot[]>([]);
   const [grid, setGrid] = useState<GridSettings>(DEFAULT_GRID);
+  // Every formatTime() below this render follows the 12/24-hour setting.
+  setClock12(!!grid.clock12);
   const [theme, setTheme] = useState<ThemeSpec>(DEFAULT_THEME);
   const [themeSlots, setThemeSlots] = useState<ThemeSlot[]>([]);
   const stickerHist = useHistory<Sticker[]>([]);
@@ -200,6 +203,7 @@ export default function App() {
   // ---------- layout: opacity, list width, folding the timetable ----------
 
   const isSheer = opacityOf(theme) < SHEER_BELOW;
+  const bgUrl = useImageUrl(theme.image);
   const listOnly = !!panel.listOnly;
 
   // The list gives way before the timetable gets too narrow to read.
@@ -274,7 +278,11 @@ export default function App() {
       if (s) {
         // Clean up image files that no layout uses any more (Rust only removes old ones).
         const used = [...(s.stickers ?? []), ...(s.themeSlots ?? []).flatMap((t) => t.stickers ?? [])].map((x) => x.file);
-        pruneStickerFiles([...new Set(used)]);
+        // Background pictures the user added live in the same folder.
+        const images = [s.theme, ...(s.themeSlots ?? []).map((t) => t.spec)]
+          .map((t) => t?.image)
+          .filter((x): x is string => !!x && !isPresetImage(x));
+        pruneStickerFiles([...new Set([...used, ...images])]);
       }
       if (s?.view === "day") setView("day");
       if (s?.panel) setPanel({ ...DEFAULT_PANEL, ...s.panel });
@@ -510,7 +518,8 @@ export default function App() {
 
   // Week and day views each have their own sticker layout.
   /** Too small a window: stickers would only crowd it, so they hide until it grows */
-  const stickersHidden = (!panel.listOnly && winW < FULL_MIN_W) || winH < 360;
+  // (The day view keeps them until the list itself has to fold away.)
+  const stickersHidden = (!panel.listOnly && listSqueezed) || winH < 360;
   const shownStickers = useMemo(
     () =>
       stickersHidden ? [] : (stickerDraft ? stickers.map((x) => (x.id === stickerDraft.id ? stickerDraft : x)) : stickers).filter(
@@ -702,7 +711,7 @@ export default function App() {
   return (
     <div
       ref={widgetRef}
-      className={`widget ${isSheer ? "is-sheer" : ""} ${listOnly ? "is-list-only" : ""} ${focused || pinned ? "is-focused" : ""} ${pinned ? "is-pinned" : ""} ${locked ? "is-locked" : ""} ${listDrag?.started ? "is-dragging" : ""} ${stickerMode ? "is-decorating" : ""}`}
+      className={`widget ${bgUrl ? "has-image" : ""} ${isSheer ? "is-sheer" : ""} ${listOnly ? "is-list-only" : ""} ${focused || pinned ? "is-focused" : ""} ${pinned ? "is-pinned" : ""} ${locked ? "is-locked" : ""} ${listDrag?.started ? "is-dragging" : ""} ${stickerMode ? "is-decorating" : ""}`}
       onDragOver={(e) => {
         if (!locked && e.dataTransfer.types.includes("Files")) {
           e.preventDefault();
@@ -720,6 +729,7 @@ export default function App() {
         if (stickerMode && !t.closest("[data-sticker-frame], .sticker-bar, .topbar")) setStickerSel(null);
       }}
     >
+      {bgUrl && <div className="widget-bg" style={{ backgroundImage: `url("${bgUrl}")` }} />}
       <StickerLayer layer="back" stickers={shownStickers} urls={stickerUrls} geom={geom} watch={items} />
       <header className="topbar" data-tauri-drag-region>
         <div className="nav" data-tauri-drag-region>
@@ -848,6 +858,7 @@ export default function App() {
           onToggleDone={toggleDone}
           onDelete={deleteTask}
           onEdit={openEditor}
+          onMenu={(id, x, y) => setMenu({ id, x, y })}
           onClearDone={() => history.set((list) => T.clearDone(list, key))}
           onRowPointerDown={onRowPointerDown}
         />
@@ -995,7 +1006,7 @@ export default function App() {
             history.set((list) => T.updateTask(list, { ...menuTask, repeat: !menuTask.repeat }, key));
             setMenu(null);
           }}
-          onUnplace={() => unplace(menuTask.id)}
+          onUnplace={items.some((it) => it.id === menuTask.id) ? () => unplace(menuTask.id) : undefined}
           onDelete={() => deleteTask(menuTask.id)}
         />
       )}

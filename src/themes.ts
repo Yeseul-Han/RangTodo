@@ -128,6 +128,8 @@ export function resolvePalette(spec: ThemeSpec): Palette {
 export const DEFAULT_IDLE: Record<ThemeStyle, number> = { glass: 0, paper: 1, pop: 1 };
 /** The opacity in use (the user can change it in every style). */
 export const opacityOf = (spec: ThemeSpec) => spec.idle ?? DEFAULT_IDLE[spec.style];
+/** Sheet color over a background picture, so text stays readable */
+export const DEFAULT_VEIL = 0.3;
 /** Corner radius when "rounded" is on. Glass defaults to sharp corners, the others to rounded. */
 export const ROUND_RADIUS: Record<ThemeStyle, number> = { glass: 12, paper: 14, pop: 12 };
 const DEFAULT_ROUND: Record<ThemeStyle, boolean> = { glass: false, paper: true, pop: true };
@@ -165,4 +167,5 @@ export function applyTheme(spec: ThemeSpec) {
   root.dataset.sharp = round ? "0" : "1";
   set("--radius", round ? `${ROUND_RADIUS[spec.style]}px` : "2px");
   set("--font", spec.font ? `"${spec.font}", ${BASE_FONT}` : BASE_FONT);
+  set("--veil", `${Math.round((spec.imageVeil ?? DEFAULT_VEIL) * 100)}%`);
 }

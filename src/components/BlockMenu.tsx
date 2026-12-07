@@ -10,12 +10,13 @@ interface Props {
   onDuplicate: () => void;
   onColor: (color: number) => void;
   onToggleRepeat: () => void;
-  onUnplace: () => void;
+  /** Unset when the task isn't on the timetable (right-click in the list) */
+  onUnplace?: () => void;
   onDelete: () => void;
   onClose: () => void;
 }
 
-/** Right-click menu for a block on the grid. Positioned at the cursor, nudged to stay inside the window. */
+/** Right-click menu for a task (a block on the grid or a row in the list). Positioned at the cursor, nudged to stay inside the window. */
 export function BlockMenu(props: Props) {
   const { x, y, color, repeat, onClose } = props;
   const ref = useRef<HTMLDivElement>(null);
@@ -67,9 +68,11 @@ export function BlockMenu(props: Props) {
         ))}
       </div>
       <div className="menu-sep" />
-      <button className="menu-item" onClick={props.onUnplace}>
+{props.onUnplace && (
+              <button className="menu-item" onClick={props.onUnplace}>
         <CalendarMinus size={14} /> 시간표에서 빼기
       </button>
+      )}
       <button className="menu-item menu-danger" onClick={props.onDelete}>
         <Trash2 size={14} /> 삭제
       </button>

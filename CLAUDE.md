@@ -80,9 +80,11 @@ src/
   hooks/
     useHistory.ts         실행 취소/다시 실행이 되는 상태
   lib/
-    time.ts               시간 계산·표시 (formatTime, parseTime, snapTo, mondayOf, DAY_NAMES)
+    time.ts               시간 계산·표시 (formatTime = 화면용(12/24시간 설정 따름), formatHHMM = 저장·입력값, formatRange, hourLabel,
+                          normalizeTime(오전/오후·am/pm도), parseTime, snapTo, mondayOf, DAY_NAMES). App이 렌더마다 setClock12 호출
     layout.ts             겹치는 블록 나란히 배치 계산
     fonts.ts              추천 글꼴, 설치 여부 확인(fontInstalled: 캔버스 너비 비교), listFonts(Rust list_fonts + 확인)
+    backgrounds.ts        배경 사진: 기본 사진(캔버스로 그림, BG_PRESETS), useImageUrl, 평균색(averageColor)
     color.ts              색 계산 (HEX↔RGB↔HSL, 섞기, WCAG 대비, darkenUntil, Colorhunt 링크·색 코드 파싱)
     tasks.ts              할일 모델. 이번 주 상태(체크, 놓임, 지난 일)는 저장하지 않고 계산한다. 모든 수정은 여기 순수 함수로
     storage.ts            저장 형식(SavedState v7), v1~v6 변환, Rust 저장 명령 호출, 스티커 파일 저장·읽기·정리
@@ -105,6 +107,8 @@ src-tauri/
   - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입, `STYLES`, `STYLE_PRESETS`, `DEFAULT_IDLE`/`ROUND_RADIUS`/`DEFAULT_ROUND`, `TEXT_CONTRAST`에 넣고 `App.css`에 `:root[data-style="..."]` 블록을 추가한다.
   - 모서리: `ThemeSpec.radius` 0 = 네모(샤프), 그 외 = 둥글게. `applyTheme`이 `<html data-sharp>`를 붙이고 CSS가 버튼·패널 모서리를 3px로 줄인다.
   - 팝 스타일 블록 글자색은 `--b0-on`~`--b3-on`(블록 색 위에서 흰색/검정 중 대비 좋은 쪽).
+- **시간 표시**: 화면에는 `formatTime`/`formatRange`, 입력칸 값·저장에는 `formatHHMM`(항상 "HH:MM"). `GridSettings.clock12`가 오전/오후 표시.
+- **배경 사진**: `ThemeSpec.image` = "preset:<id>" 또는 스티커 폴더 파일 이름, `imageVeil` = 바탕색 덮기. `.widget-bg`(App)가 그리고 투명도(`--idle`)를 따른다. 파일 정리(prune) 때 테마·내 테마의 사진 파일도 남긴다.
 - **시간 표현**: 자정부터의 시간(소수). `9.5` = 09:30. 자정을 넘기면 24 이상으로 이어간다 (`25` = 다음 날 01:00). 표시할 때는 `formatTime()`을 쓴다.
 - **요일**: `0` = 월요일 … `6` = 일요일.
 - **할일 수정은 반드시 `lib/tasks.ts` 함수로** 한다 (`addTask`, `placeTask`, `unplaceTask`, `toggleDone`, `updateTask`, `deleteTask`, `clearDone`, `duplicateTask`).
@@ -132,6 +136,8 @@ src-tauri/
 - 포커스 감지: Tauri `onFocusChanged`와 웹뷰의 focus/blur 이벤트 둘 다 윈도우에서 믿을 수 없다. `App.tsx`는 네이티브 창 포커스 또는 `document.hasFocus()`를 클릭 때마다, 그리고 300ms마다 확인한다.
 - 고정 안 된 상태에서 클릭하면 바탕화면 층을 벗어나 맨 앞으로 오고(`setAlwaysOnTop(true→false)` 토글이 실제로 앞으로 올리는 방법), 포커스를 잃으면 다시 바탕화면 층으로 내려간다.
 - Vite HMR로 `Stickers.tsx`가 다시 로드되면 이미지 URL 캐시가 비어 스티커가 안 보일 수 있다. 위젯에서 F5로 새로고침하면 돌아온다 (실제 사용엔 영향 없음).
+- **window-state 플러그인의 `save_window_state`를 별도 스레드에서 부르면 창 크기를 바꾸는 중에 교착(응답 없음)이 생긴다.** 플러그인 잠금을 쥔 채 메인 스레드에 창 크기를 묻는데, 메인 스레드는 플러그인의 Resized 처리에서 같은 잠금을 기다린다. 반드시 `run_on_main_thread` 안에서 부른다.
+- 블록 안 요소를 블록 너비로 바꾸는 건 CSS 컨테이너 쿼리(`.block { container-type: inline-size }`)로 한다. 컨테이너 자신은 못 바꾸므로 `.block-fill` 같은 자식을 둔다.
 - **`setMinSize`를 실행 중에 부르면 이 창(테두리 없음·투명)은 상단 바로 끌어 옮기기가 안 된다.** 최소 크기는 `tauri.conf.json`에만 둔다. `setSize`는 괜찮다.
 - 테스트할 때 computer-use 클릭은 직후 포커스를 원래 앱으로 돌려놓아서 포커스 관련 동작을 확인할 수 없다. PowerShell `SetForegroundWindow`로 위젯을 앞으로 가져와 확인한다. 겹침 테스트용 창은 직접 만든 창만 쓰고, 사용자의 기존 창(메모장 등)은 절대 옮기거나 닫지 않는다.
 - 현재 바탕화면 층 모드는 Win+D(바탕화면 보기)에 같이 숨겨진다. 완전히 바탕화면에 붙이려면 WorkerW 방식이 필요하다 (로드맵 참고).

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Check } from "lucide-react";
 import type { Block, DayIndex, GridSettings } from "../types";
-import { DAY_NAMES, clamp, formatTime, snapTo } from "../lib/time";
+import { DAY_NAMES, clamp, formatRange, formatTime, hourLabel, snapTo } from "../lib/time";
 import { layoutDay } from "../lib/layout";
 import type { GridItem } from "../lib/tasks";
 
@@ -273,11 +273,15 @@ export function TimeGrid(props: Props) {
       <div className="week-scroll">
       <div className="week-body" style={{ minHeight: span * MIN_HOUR_PX }}>
         <div className="time-col">
-          {hours.map((h) => (
-            <div key={h} className="time-label" style={{ top: pct(h) }}>
-              {String(h % 24).padStart(2, "0")}
-            </div>
-          ))}
+          {hours.map((h, i) => {
+            const l = hourLabel(h, i === 0);
+            return (
+              <div key={h} className="time-label" style={{ top: pct(h) }}>
+                {l.half && <span className="time-half">{l.half}</span>}
+                {l.num}
+              </div>
+            );
+          })}
         </div>
 
         <div
@@ -330,10 +334,13 @@ export function TimeGrid(props: Props) {
                         ["--bc" as string]: `var(--b${b.color})`,
                         ["--bt" as string]: `var(--b${b.color}-on)`,
                       }}
+                      title={`${b.title || "새 할일"} · ${formatRange(b.start, b.end)}`}
                     >
+                      {/* shown only when the block is too narrow for text (CSS container query) */}
+                      <span className="block-fill" />
                       <div className="block-title">{b.title || "새 할일"}</div>
                       <div className="block-time">
-                        {formatTime(b.start)} – {formatTime(b.end)}
+                        {formatRange(b.start, b.end)}
                       </div>
                       {showMemo && b.memo && <div className="block-memo">{b.memo}</div>}
                       {!b.isGhost && (

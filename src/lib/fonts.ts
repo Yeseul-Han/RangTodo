@@ -49,6 +49,9 @@ export interface FontOption {
 
 let cache: Promise<FontOption[]> | null = null;
 
+/** Icon / symbol fonts: their letters are pictures, useless for text */
+const SYMBOL_FONT = /\bicons?\b|assets|symbol|webdings|wingdings|marlett|emoji|hololens|bookshelf/i;
+
 /**
  * Every font on this PC that actually renders, curated ones (with Korean labels) first.
  * Asks Rust for the font registry once; outside Tauri only the curated list is checked.
@@ -64,7 +67,7 @@ export function listFonts(): Promise<FontOption[]> {
     const curated = FONT_CHOICES.filter((f) => fontInstalled(f.family));
     const known = new Set(curated.map((f) => f.family.toLowerCase()));
     const rest = names
-      .filter((n) => !known.has(n.toLowerCase()) && fontInstalled(n))
+      .filter((n) => !known.has(n.toLowerCase()) && !SYMBOL_FONT.test(n) && fontInstalled(n))
       .map((n) => ({ family: n, label: n }));
     return [...curated, ...rest];
   })();

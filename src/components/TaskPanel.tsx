@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Check, ChevronRight, ListTodo, Repeat, X } from "lucide-react";
+import { Check, ChevronRight, ListTodo, Plus, Repeat, X } from "lucide-react";
 import type { Task } from "../types";
 import { DAY_NAMES, formatTime } from "../lib/time";
 import { GROUP_LABELS, dayTodo, groupTasks, isDone, slotLabel, type GroupId } from "../lib/tasks";
@@ -27,6 +27,8 @@ interface Props {
   onToggleDone: (id: string, x: number, y: number) => void;
   onDelete: (id: string) => void;
   onEdit: (id: string) => void;
+  /** Right-click on a row: the same menu as a block */
+  onMenu: (id: string, x: number, y: number) => void;
   onClearDone: () => void;
   /** Press on a row: the parent decides whether it becomes a drag onto the grid */
   onRowPointerDown: (id: string, e: React.PointerEvent) => void;
@@ -87,6 +89,10 @@ export function TaskPanel(props: Props) {
           props.onRowPointerDown(t.id, e);
         }}
         onDoubleClick={() => !locked && props.onEdit(t.id)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          if (!locked) props.onMenu(t.id, e.clientX, e.clientY);
+        }}
       >
         <button
           className={`check ${done ? "is-on" : ""}`}
@@ -151,16 +157,21 @@ export function TaskPanel(props: Props) {
       </div>
 
       {!locked && (
-        <input
-          className="field tasks-add"
-          placeholder="할일 추가 후 Enter"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") submit();
-            e.stopPropagation();
-          }}
-        />
+        <div className="tasks-add">
+          <input
+            className="field"
+            placeholder="할일 추가하기"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") submit();
+              e.stopPropagation();
+            }}
+          />
+          <button className="tasks-add-btn" onClick={submit} disabled={!text.trim()} data-tip="추가" aria-label="추가">
+            <Plus size={15} strokeWidth={2.5} />
+          </button>
+        </div>
       )}
 
       <div className="tasks-list">
