@@ -143,7 +143,7 @@ export function ThemePanel(props: Props) {
             <button
               key={s.id}
               className={`toggle ${spec.style === s.id ? "is-on" : ""}`}
-              onClick={() => onChange({ ...spec, style: s.id })}
+              onClick={() => onChange({ ...spec, style: s.id, idle: undefined })}
             >
               {s.name}
             </button>

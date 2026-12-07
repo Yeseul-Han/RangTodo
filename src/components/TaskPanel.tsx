@@ -51,7 +51,7 @@ export function TaskPanel(props: Props) {
 
   if (!open) {
     return (
-      <button className="panel-strip" data-task-drop onClick={props.onToggleOpen} title="할일 목록 펼치기">
+      <button className="panel-strip" data-task-drop onClick={props.onToggleOpen} data-tip="목록 펼치기">
         <ListTodo size={16} />
         {pending > 0 && <span className="strip-count">{pending}</span>}
       </button>
@@ -87,7 +87,6 @@ export function TaskPanel(props: Props) {
           props.onRowPointerDown(t.id, e);
         }}
         onDoubleClick={() => !locked && props.onEdit(t.id)}
-        title={locked ? undefined : "시간표로 끌어다 놓기 · 더블클릭으로 편집"}
       >
         <button
           className={`check ${done ? "is-on" : ""}`}
@@ -132,7 +131,7 @@ export function TaskPanel(props: Props) {
           onPointerDown={onResizeDown}
           onPointerMove={onResizeMove}
           onPointerUp={() => (resizeRef.current = null)}
-          title="끌어서 너비 조절"
+          title="너비 조절"
         />
       )}
       <div className="tasks-head">
@@ -145,7 +144,7 @@ export function TaskPanel(props: Props) {
         )}
         <span className="spacer" />
         {!props.fill && (
-          <button className="icon-btn icon-btn-sm" onClick={props.onToggleOpen} title="할일 목록 접기">
+          <button className="icon-btn icon-btn-sm" onClick={props.onToggleOpen} data-tip="목록 접기">
             <ChevronRight size={16} />
           </button>
         )}
@@ -183,7 +182,7 @@ export function TaskPanel(props: Props) {
               <span>{GROUP_LABELS[g]}</span>
               <span className="group-count">{groups[g].length}</span>
               {g === "done" && !locked && groups.done.some((t) => !t.repeat) && (
-                <button className="group-action" onClick={props.onClearDone} title="끝낸 일회성 할일을 지워요">
+                <button className="group-action" onClick={props.onClearDone}>
                   지우기
                 </button>
               )}

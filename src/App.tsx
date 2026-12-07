@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
+import { getCurrentWindow, LogicalSize, PhysicalPosition } from "@tauri-apps/api/window";
 import {
   Archive,
   CalendarDays,
   CalendarRange,
   ChevronLeft,
   ChevronRight,
-  Lock,
-  LockOpen,
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
@@ -149,9 +147,31 @@ export default function App() {
   const [stickerMode, setStickerMode] = useState(false);
   const [stickerSel, setStickerSel] = useState<string | null>(null);
   const [pinned, setPinned] = useState(false);
-  const [locked, setLocked] = useState(false);
-  const [view, setView] = useState<ViewMode>("week");
+  /** The lock button was removed (7.7); everything stays editable. Kept as a constant for the checks. */
+  const locked = false;
+  /** The view the user picked (saved) */
+  const [viewPref, setView] = useState<ViewMode>("week");
+  const [winW, setWinW] = useState(window.innerWidth);
+  const [winH, setWinH] = useState(window.innerHeight);
+  useEffect(() => {
+    const onResize = () => {
+      setWinW(window.innerWidth);
+      setWinH(window.innerHeight);
+    };
+    window.addEventListener("resize", onResize);
+    // Also watch the page box: emulated / programmatic resizes do not always fire "resize".
+    const ro = new ResizeObserver(onResize);
+    ro.observe(document.documentElement);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      ro.disconnect();
+    };
+  }, []);
   const [panel, setPanel] = useState<PanelState>(DEFAULT_PANEL);
+  /** Too narrow for seven days: show the day view until the window is wider again (choice kept) */
+  const autoDay =
+    viewPref === "week" && !panel.listOnly && winW - CONTENT_PAD - (panel.open ? PANEL_MIN : 30) < GRID_MIN.week;
+  const view: ViewMode = autoDay ? "day" : viewPref;
   const [loaded, setLoaded] = useState(false);
 
   const [today, setToday] = useState(() => gridToday(DEFAULT_GRID));
@@ -184,12 +204,6 @@ export default function App() {
   const isSheer = idle < SHEER_BELOW;
   const listOnly = !!panel.listOnly;
 
-  const [winW, setWinW] = useState(window.innerWidth);
-  useEffect(() => {
-    const onResize = () => setWinW(window.innerWidth);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
   // The list gives way before the timetable gets too narrow to read.
   const contentW = winW - CONTENT_PAD;
   const listMax = Math.max(
@@ -205,15 +219,26 @@ export default function App() {
   );
 
   /** Fold the timetable away (the window shrinks to the list) or bring it back. */
+  /**
+   * Fold the timetable away or bring it back. The window's right edge stays put, so the list
+   * (and the fold button above it) stays under the mouse and the timetable opens out to the left.
+   */
   async function setListOnly(on: boolean) {
     const h = window.innerHeight;
+    const oldW = window.innerWidth;
+    const newW = on ? Math.max(320, listWidth + CONTENT_PAD) : Math.max(panel.wideWidth ?? 980, FULL_MIN_W);
+    setPanel((p) => (on ? { ...p, listOnly: true, wideWidth: oldW } : { ...p, listOnly: false }));
     try {
+      const pos = await appWindow.outerPosition();
+      const sf = await appWindow.scaleFactor();
+      const x = Math.round(pos.x + (oldW - newW) * sf);
       if (on) {
-        setPanel((p) => ({ ...p, listOnly: true, wideWidth: window.innerWidth }));
-        await appWindow.setSize(new LogicalSize(Math.max(320, listWidth + CONTENT_PAD), h));
+        await appWindow.setSize(new LogicalSize(newW, h));
+        await appWindow.setPosition(new PhysicalPosition(x, pos.y));
       } else {
-        setPanel((p) => ({ ...p, listOnly: false }));
-        await appWindow.setSize(new LogicalSize(Math.max(panel.wideWidth ?? 980, FULL_MIN_W), h));
+        // Move first so the wider window never pokes out past the right edge.
+        await appWindow.setPosition(new PhysicalPosition(x, pos.y));
+        await appWindow.setSize(new LogicalSize(newW, h));
       }
     } catch (e) {
       console.error("resizing the window failed", e);
@@ -253,7 +278,6 @@ export default function App() {
         const used = [...(s.stickers ?? []), ...(s.themeSlots ?? []).flatMap((t) => t.stickers ?? [])].map((x) => x.file);
         pruneStickerFiles([...new Set(used)]);
       }
-      if (s?.locked) setLocked(true);
       if (s?.view === "day") setView("day");
       if (s?.panel) setPanel({ ...DEFAULT_PANEL, ...s.panel });
       setPinned(!!s?.pinned);
@@ -267,11 +291,11 @@ export default function App() {
   useEffect(() => {
     if (!loaded) return;
     const t = setTimeout(
-      () => saveState({ version: 7, tasks, slots, grid, theme, themeSlots, stickers, tutorialSeen, locked, pinned, view, panel }),
+      () => saveState({ version: 7, tasks, slots, grid, theme, themeSlots, stickers, tutorialSeen, locked, pinned, view: viewPref, panel }),
       SAVE_DELAY_MS,
     );
     return () => clearTimeout(t);
-  }, [loaded, tasks, slots, grid, theme, themeSlots, stickers, tutorialSeen, locked, pinned, view, panel]);
+  }, [loaded, tasks, slots, grid, theme, themeSlots, stickers, tutorialSeen, locked, pinned, viewPref, panel]);
 
   // ---------- theme ----------
 
@@ -356,11 +380,6 @@ export default function App() {
       history.set(next);
       if (!becomesDone) return;
       spawn(x, y);
-      // Everything planned for today is done: a bigger burst from the middle of the widget.
-      const todays = T.gridItems(next, key, todayIdx).filter((b) => b.day === todayIdx);
-      if (t.slot && todays.length > 0 && todays.every((b) => b.done)) {
-        setTimeout(() => spawn(window.innerWidth / 2, window.innerHeight / 2, true), 250);
-      }
     },
     [tasks, key, todayIdx, history, spawn],
   );
@@ -492,12 +511,14 @@ export default function App() {
   }, [geom, stickers]);
 
   // Week and day views each have their own sticker layout.
+  /** Too small a window: stickers would only crowd it, so they hide until it grows */
+  const stickersHidden = (!panel.listOnly && winW < FULL_MIN_W) || winH < 360;
   const shownStickers = useMemo(
     () =>
-      (stickerDraft ? stickers.map((x) => (x.id === stickerDraft.id ? stickerDraft : x)) : stickers).filter(
+      stickersHidden ? [] : (stickerDraft ? stickers.map((x) => (x.id === stickerDraft.id ? stickerDraft : x)) : stickers).filter(
         (x) => x.area && (x.view ?? "week") === view,
       ),
-    [stickers, stickerDraft, view],
+    [stickers, stickerDraft, view, stickersHidden],
   );
   const stickerUrls = useStickerUrls(useMemo(() => [...new Set(stickers.map((x) => x.file))], [stickers]));
   const selectedSticker = shownStickers.find((x) => x.id === stickerSel) ?? null;
@@ -598,18 +619,7 @@ export default function App() {
     }
   }
 
-  // ---------- lock / pin ----------
-
-  function toggleLock() {
-    const next = !locked;
-    setLocked(next);
-    if (next) {
-      setSelectedId(null);
-      setEditing(null);
-      setMenu(null);
-      exitStickerMode();
-    }
-  }
+  // ---------- pin ----------
 
   async function togglePin() {
     const next = !pinned;
@@ -708,19 +718,19 @@ export default function App() {
       <header className="topbar" data-tauri-drag-region>
         <div className="nav" data-tauri-drag-region>
           {view === "day" && (
-            <button className="icon-btn icon-btn-sm" title="전날" onClick={() => setDayIdx((d) => ((d + 6) % 7) as DayIndex)}>
+            <button className="icon-btn icon-btn-sm" data-tip="전날" onClick={() => setDayIdx((d) => ((d + 6) % 7) as DayIndex)}>
               <ChevronLeft size={16} />
             </button>
           )}
           <button
             className={`title ${view === "day" && dayIdx !== todayIdx ? "is-away" : ""}`}
-            title={view === "day" && dayIdx !== todayIdx ? "오늘로" : undefined}
+            data-tip={view === "day" && dayIdx !== todayIdx ? "오늘로" : undefined}
             onClick={() => setDayIdx(todayIdx)}
           >
             {title} <span className="title-sub">{subtitle}</span>
           </button>
           {view === "day" && (
-            <button className="icon-btn icon-btn-sm" title="다음 날" onClick={() => setDayIdx((d) => ((d + 1) % 7) as DayIndex)}>
+            <button className="icon-btn icon-btn-sm" data-tip="다음 날" onClick={() => setDayIdx((d) => ((d + 1) % 7) as DayIndex)}>
               <ChevronRight size={16} />
             </button>
           )}
@@ -733,7 +743,8 @@ export default function App() {
         <div className="tools">
           <button
             className="icon-btn"
-            title={view === "week" ? "하루 보기" : "주간 보기"}
+            data-tip={autoDay ? "좁아서 하루만" : view === "week" ? "하루 보기" : "주간 보기"}
+            disabled={autoDay}
             onClick={() => {
               setDayIdx(todayIdx);
               setView(view === "week" ? "day" : "week");
@@ -743,25 +754,23 @@ export default function App() {
           </button>
           <button
             className="icon-btn"
-            title={listOnly ? "시간표 펼치기" : "시간표 접기 (할일 목록만)"}
+            data-tip={listOnly ? "펼치기" : "접기"}
             onClick={() => setListOnly(!listOnly)}
           >
             {listOnly ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           </button>
-          {!listOnly && (
           <button
             className={`icon-btn ${openPanel === "slots" ? "is-on" : ""}`}
-            title="루틴 보관함"
+            data-tip="루틴"
             data-slot-toggle
             onClick={() => togglePanel("slots")}
           >
             <Archive size={16} />
           </button>
-          )}
           <span className="tool-group" data-tour="look">
           <button
             className={`icon-btn ${openPanel === "theme" ? "is-on" : ""}`}
-            title="테마"
+            data-tip="테마"
             data-theme-toggle
             onClick={() => togglePanel("theme")}
           >
@@ -769,8 +778,7 @@ export default function App() {
           </button>
           <button
             className={`icon-btn ${stickerMode ? "is-on" : ""}`}
-            title={locked ? "잠금 중에는 스티커를 고칠 수 없어요" : stickerMode ? "스티커 편집 끝내기" : "스티커"}
-            disabled={locked}
+            data-tip={stickerMode ? "스티커 끝내기" : "스티커"}
             onClick={() => (stickerMode ? exitStickerMode() : (setStickerMode(true), setSelectedId(null), setOpenPanel(null)))}
           >
             <StickerIcon size={16} />
@@ -778,21 +786,13 @@ export default function App() {
           </span>
           <button
             className={`icon-btn ${openPanel === "settings" ? "is-on" : ""}`}
-            title="설정"
+            data-tip="설정"
             data-settings-toggle
             onClick={() => togglePanel("settings")}
           >
             <SettingsIcon size={16} />
           </button>
-          <button
-            data-tour="pin"
-            className={`icon-btn ${pinned ? "is-on" : ""}`}
-            title={pinned ? "고정 해제 (바탕화면으로)" : "다른 창 위에 고정"}
-            onClick={togglePin}
-          >
-            {pinned ? <Pin size={16} /> : <PinOff size={16} />}
-          </button>
-          <button className="icon-btn" title="숨기기 (트레이 아이콘으로 다시 열기)" onClick={() => appWindow.hide()}>
+          <button className="icon-btn" data-tip="숨기기" onClick={() => appWindow.hide()}>
             <X size={16} />
           </button>
         </div>
@@ -860,7 +860,7 @@ export default function App() {
         ) : (
           <>
             <span className="spacer" />
-            <label className="opacity-bar" title={`투명도 (지금 ${Math.round(idle * 100)}%)`}>
+            <label className="opacity-bar" data-tip={`투명도 ${Math.round(idle * 100)}%`}>
               <SunDim size={14} />
               <input
                 type="range"
@@ -872,8 +872,13 @@ export default function App() {
             </label>
           </>
         )}
-        <button className={`lock-btn ${locked ? "is-on" : ""}`} title={locked ? "잠금 해제" : "잠그기"} onClick={toggleLock}>
-          {locked ? <Lock size={16} /> : <LockOpen size={16} />}
+        <button
+          data-tour="pin"
+          className={`lock-btn ${pinned ? "is-on" : ""}`}
+          data-tip={pinned ? "고정 해제" : "위에 고정"}
+          onClick={togglePin}
+        >
+          {pinned ? <Pin size={16} /> : <PinOff size={16} />}
         </button>
       </footer>
 

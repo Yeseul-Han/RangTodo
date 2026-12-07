@@ -78,7 +78,7 @@ export function resolvePalette(spec: ThemeSpec): Palette {
 }
 
 /** Background opacity while idle on the desktop, per style, when the theme doesn't set one. */
-export const DEFAULT_IDLE: Record<ThemeStyle, number> = { glass: 0.38, paper: 0.8 };
+export const DEFAULT_IDLE: Record<ThemeStyle, number> = { glass: 0.55, paper: 0.85 };
 /** Corner radius per style, when the theme doesn't set one. */
 export const DEFAULT_RADIUS: Record<ThemeStyle, number> = { glass: 12, paper: 14 };
 
