@@ -56,7 +56,8 @@ src/
                           목록→그리드 끌어놓기, 편집 창·메뉴·패널 열기. 상단 바와 하단 바도 여기
   App.css                 모든 스타일. 테마 레이어 → 기본 → 위젯 틀 → 그리드 → 편집 상호작용 → 할일 패널 → 대화상자 → 메뉴 → 반짝임
   types.ts                Task, Slot, Block, ThemeSpec, ThemeSlot, Sticker, Palette, GridSettings 타입
-  themes.ts               팔레트 프리셋(PRESETS), 4색 → 전체 팔레트 계산(resolvePalette, 대비 자동 보정), applyTheme()
+  themes.ts               스타일 목록(STYLES: 유리·종이·팝, 설명), 스타일별 팔레트(STYLE_PRESETS, 첫 번째가 기본),
+                          4색 → 전체 팔레트 계산(resolvePalette, 스타일별 대비 목표 TEXT_CONTRAST), applyTheme(), opacityOf, isRounded
   sampleData.ts           첫 실행 때만 쓰는 예시 할일
   components/
     TimeGrid.tsx          시간 그리드 (columns 7개 = 주간, 1개 = 하루) + 포인터 상호작용
@@ -99,9 +100,11 @@ src-tauri/
 - **색은 컴포넌트에 하드코딩하지 않는다.** 모든 색은 CSS 변수로만 쓴다.
   - 팔레트 변수: `--c-text`, `--c-sub`, `--c-accent`, `--c-surface`, `--b0`~`--b3`(블록 색). `themes.ts`의 `applyTheme()`가 설정한다.
   - 테마는 `ThemeSpec`(스타일 + 색 4개)으로 저장하고, 글자·강조·바탕색은 `resolvePalette()`가 매번 계산한다 (글자 대비 7 이상, 보조 글자 4 이상, 강조 3 이상, 블록 색은 바탕 대비 1.5 이상). 내장 프리셋만 `text`/`accent`를 직접 지정할 수 있고, 사용자가 색을 바꾸면 지정값은 빠진다.
-  - 사용자 지정 값: `--idle`(배경 불투명도, 하단 막대로 조절, 모든 상태 공통), `--radius`, `--font`, `--c-on-accent`도 `applyTheme()`가 설정한다. 0.75 미만이면 위젯에 `is-sheer`(글자 테두리).
+  - 사용자 지정 값: `--idle`(배경 불투명도, 테마 패널에서 조절, 유리만. 종이·팝은 항상 100%), `--radius`, `--font`, `--c-on-accent`도 `applyTheme()`가 설정한다. 0.75 미만이면 위젯에 `is-sheer`(글자 테두리).
   - 구조 변수: `--panel-bg`, `--line`, `--block-bg` 등. `App.css`에서 `:root[data-style="glass|paper"]`별로 팔레트 변수를 조합해 정의한다.
-  - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입에 이름을 추가하고 `App.css`에 `:root[data-style="..."]` 블록 하나를 추가하면 되도록 유지한다.
+  - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입, `STYLES`, `STYLE_PRESETS`, `DEFAULT_IDLE`/`ROUND_RADIUS`/`DEFAULT_ROUND`, `TEXT_CONTRAST`에 넣고 `App.css`에 `:root[data-style="..."]` 블록을 추가한다.
+  - 모서리: `ThemeSpec.radius` 0 = 네모(샤프), 그 외 = 둥글게. `applyTheme`이 `<html data-sharp>`를 붙이고 CSS가 버튼·패널 모서리를 3px로 줄인다.
+  - 팝 스타일 블록 글자색은 `--b0-on`~`--b3-on`(블록 색 위에서 흰색/검정 중 대비 좋은 쪽).
 - **시간 표현**: 자정부터의 시간(소수). `9.5` = 09:30. 자정을 넘기면 24 이상으로 이어간다 (`25` = 다음 날 01:00). 표시할 때는 `formatTime()`을 쓴다.
 - **요일**: `0` = 월요일 … `6` = 일요일.
 - **할일 수정은 반드시 `lib/tasks.ts` 함수로** 한다 (`addTask`, `placeTask`, `unplaceTask`, `toggleDone`, `updateTask`, `deleteTask`, `clearDone`, `duplicateTask`).
