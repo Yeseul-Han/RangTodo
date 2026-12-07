@@ -132,9 +132,17 @@ export function placeBox(g: StickerGeom, box: Box): Pick<Sticker, "area" | "x" |
   return anchor(g, areaAt(g, cx), { ...box, cx, cy })!;
 }
 
+/**
+ * Stuck to a time on a scrolling grid and sitting over the day columns: cut where the grid scrolls.
+ * One whose center is off the columns (e.g. over the list) is decoration beside the grid: never cut.
+ */
+function clipsWithGrid(s: Sticker, b: Box | null, g: StickerGeom) {
+  return s.unit === "cell" && !!g.clip && !!g.cols && !!b && b.cx >= g.cols.left && b.cx <= g.cols.left + g.cols.width;
+}
+
 /** Stuck to a time on a scrolling grid and scrolled out of sight */
 function scrolledAway(s: Sticker, b: Box, g: StickerGeom) {
-  return s.unit === "cell" && !!g.clip && (b.cy < g.clip.top || b.cy > g.clip.bottom);
+  return clipsWithGrid(s, b, g) && (b.cy < g.clip!.top || b.cy > g.clip!.bottom);
 }
 
 /** A v6 sticker (fractions of the whole widget) in today's area terms. */
@@ -187,7 +195,7 @@ export function StickerLayer({ layer, stickers, urls, geom }: LayerProps) {
     <div className={`sticker-layer sticker-layer-${layer}`} aria-hidden>
       {clip
         ? mine.map((s) =>
-            s.unit === "cell" ? (
+            clipsWithGrid(s, stickerBox(s, geom), geom) ? (
               <div key={s.id} className="sticker-clip" style={{ clipPath: `inset(${Math.max(0, clip.top)}px 0 ${Math.max(0, geom.H - clip.bottom)}px 0)` }}>
                 {draw(s)}
               </div>
