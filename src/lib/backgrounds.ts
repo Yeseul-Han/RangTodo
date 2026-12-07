@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { readStickerUrl } from "./storage";
 import { rgbToHex } from "./color";
-import hubbleStars from "../assets/backgrounds/hubble-stars.jpg";
 
 /**
  * Background pictures behind the widget. Built-in ones are painted on a canvas at runtime
@@ -107,14 +106,7 @@ function hills(c: CanvasRenderingContext2D, w: number, h: number, rnd: () => num
 }
 
 export const BG_PRESETS: BackgroundPreset[] = [
-  {
-    // https://esahubble.org/images/potw1624a/ — 1920x1200 wallpaper, resized to 1600x1000. CC BY 4.0
-    id: "hubble-stars",
-    name: "별 (허블 사진)",
-    bg: "#0C0B12",
-    src: hubbleStars,
-    credit: "ESA/Hubble & NASA",
-  },
+
   {
     id: "night",
     name: "밤하늘",
