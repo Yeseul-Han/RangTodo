@@ -1,0 +1,246 @@
+/* ---------- Theme layer ----------
+   Palette colors arrive as --c-* and --b0..--b3 (see themes.ts).
+   Each style below maps them onto structural variables the components use. */
+
+:root {
+  --font: "Pretendard", "Segoe UI Variable", "Segoe UI", "Malgun Gothic", sans-serif;
+  --radius: 12px;
+  --block-radius: 8px;
+}
+
+:root[data-style="glass"] {
+  --panel-bg: color-mix(in srgb, var(--c-surface) 30%, transparent);
+  --panel-border: color-mix(in srgb, var(--c-surface) 65%, transparent);
+  --line: color-mix(in srgb, var(--c-surface) 55%, transparent);
+  --today-bg: color-mix(in srgb, var(--c-surface) 22%, transparent);
+  --block-bg: color-mix(in srgb, var(--c-surface) 62%, transparent);
+  --block-border: 1px solid color-mix(in srgb, var(--c-surface) 85%, transparent);
+  --btn-bg: color-mix(in srgb, var(--c-surface) 55%, transparent);
+  --radius: 12px;
+  --block-radius: 8px;
+}
+
+:root[data-style="paper"] {
+  --panel-bg: var(--c-surface);
+  --panel-border: color-mix(in srgb, var(--c-sub) 25%, transparent);
+  --line: color-mix(in srgb, var(--c-sub) 16%, transparent);
+  --today-bg: color-mix(in srgb, var(--c-accent) 6%, transparent);
+  --block-bg: color-mix(in srgb, var(--bc) 30%, var(--c-surface));
+  --block-border: none;
+  --btn-bg: color-mix(in srgb, var(--c-sub) 14%, var(--c-surface));
+  --radius: 14px;
+  --block-radius: 0;
+}
+
+/* ---------- Base ---------- */
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: var(--font);
+  color: var(--c-text);
+  user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+/* ---------- Widget frame ---------- */
+
+.widget {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px 4px 14px;
+  flex: none;
+}
+
+.title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.title-sub {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--c-sub);
+  pointer-events: none;
+}
+
+.tools { display: flex; gap: 2px; }
+
+.icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--c-sub);
+  transition: background 0.15s, color 0.15s;
+}
+.icon-btn:hover { background: var(--btn-bg); color: var(--c-text); }
+.icon-btn.is-on { color: var(--c-accent); }
+
+.content {
+  flex: 1;
+  min-height: 0;
+  padding: 0 10px;
+}
+
+.bottombar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 8px 14px;
+  flex: none;
+}
+.hint { font-size: 11px; color: var(--c-sub); }
+
+.lock-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--btn-bg);
+  color: var(--c-sub);
+  transition: background 0.15s, color 0.15s;
+}
+.lock-btn.is-on { color: var(--c-accent); }
+:root[data-style="paper"] .lock-btn { border-radius: 8px; }
+
+/* ---------- Week grid ---------- */
+
+.week {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  --time-w: 30px;
+}
+
+.week-head {
+  display: flex;
+  flex: none;
+  height: 34px;
+}
+.time-col {
+  width: var(--time-w);
+  flex: none;
+  position: relative;
+}
+.day-head {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.15;
+  color: var(--c-sub);
+}
+.day-name { font-size: 11px; }
+.day-date { font-size: 13px; font-weight: 600; }
+.day-head.is-today { color: var(--c-accent); }
+
+.week-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding-bottom: 2px;
+}
+
+.time-label {
+  position: absolute;
+  right: 6px;
+  transform: translateY(-50%);
+  font-size: 10px;
+  color: var(--c-sub);
+  font-variant-numeric: tabular-nums;
+}
+.time-label:first-child { transform: none; }
+
+.day-cols {
+  flex: 1;
+  position: relative;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.hour-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--line);
+}
+
+.day-col {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--line);
+}
+.day-col:last-of-type { border-right: 1px solid var(--line); }
+.day-col.is-today { background: var(--today-bg); }
+
+.block {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  margin-top: 1px;
+  padding: 3px 5px;
+  overflow: hidden;
+  border-radius: var(--block-radius);
+  background: var(--block-bg);
+  border: var(--block-border);
+  font-size: 11px;
+  line-height: 1.25;
+}
+:root[data-style="glass"] .block { box-shadow: inset 3px 0 0 var(--bc); }
+:root[data-style="paper"] .block { border-left: 3px solid var(--bc); }
+
+.block-title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.block-time {
+  font-size: 10px;
+  color: var(--c-sub);
+  white-space: nowrap;
+}
+
+.now-line {
+  position: absolute;
+  height: 0;
+  border-top: 2px solid var(--c-accent);
+  pointer-events: none;
+}
+.now-line::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c-accent);
+}

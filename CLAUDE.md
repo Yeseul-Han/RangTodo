@@ -1,0 +1,79 @@
+# TimeTable — 데스크탑 시간표 위젯
+
+윈도우 바탕화면에 띄워두는, 꾸밀 수 있는 주간 시간표 위젯. 대학 시간표처럼 블록을 끌어서 추가·이동·늘이고, 잠금으로 확정하고, 색 팔레트와 이미지 스티커로 꾸민다.
+
+**세션 시작 시 반드시 읽을 것**
+- [docs/ROADMAP.md](docs/ROADMAP.md) — 진행 상황 체크리스트. 어디까지 했고 다음에 뭘 할지
+- [docs/DECISIONS.md](docs/DECISIONS.md) — 사용자와 합의한 제품 결정사항과 그 이유
+
+사용자는 세션을 자주 초기화하며 작업한다. **이 문서들이 유일한 인수인계 수단이다.**
+
+## 문서 관리 규칙 (중요)
+
+- 작업 단계를 하나 끝내면 **같은 턴 안에서** `docs/ROADMAP.md`의 체크박스와 "현재 상태" 섹션을 갱신한다.
+- 사용자가 기능, 디자인, 동작에 대해 새로 결정하거나 기존 결정을 바꾸면 `docs/DECISIONS.md`에 날짜와 함께 기록한다. 바뀐 결정은 지우지 말고 취소선과 함께 새 결정을 적는다.
+- 새 규칙이나 함정(예: 윈도우에서만 생기는 버그와 해결법)을 알게 되면 이 파일의 "알려진 함정" 섹션에 추가한다.
+- 아키텍처가 바뀌면(파일 이동, 새 모듈) 아래 "구조" 섹션을 갱신한다.
+
+## Git 규칙
+
+- 사용자가 git 백업을 요청했다 (2026-12-07). **로드맵 항목 하나를 끝내고 `npm run build`가 통과하면** 문서 갱신까지 포함해 `main` 브랜치에 커밋한다. 이건 사용자가 미리 허락한 것이므로 따로 묻지 않는다.
+- 커밋 메시지는 한국어 한 줄 요약 + 필요하면 본문. 예: `2단계: 블록 드래그 이동 구현`
+- 빌드가 깨진 상태로는 커밋하지 않는다.
+- 원격 저장소(GitHub 등)는 아직 없다. push는 사용자가 요청할 때만 한다.
+
+## 기술 스택
+
+- **Tauri 2** (Rust) — 창, OS 기능, 파일 저장. 사용자는 Rust 작업을 좋아하므로 OS 쪽 기능은 Rust로 구현해도 좋다.
+- **React 19 + TypeScript + Vite** — 화면
+- **lucide-react** — 아이콘
+- 예정: `react-moveable` (스티커 이동·확대·회전), 로컬 JSON 저장
+
+## 명령어
+
+```powershell
+npm run tauri dev      # 개발 실행 (프론트 수정은 바로 반영)
+npm run build          # 프론트 타입체크 + 빌드
+cargo build            # src-tauri 에서 Rust 컴파일 확인
+npm run tauri build    # 설치 파일(.exe/.msi) 생성
+```
+
+작업 후에는 최소한 `npm run build` 가 통과하는지 확인한다. 화면 변경은 앱을 실행해 스크린샷으로 확인한다 (PowerShell + System.Drawing, `SetProcessDPIAware` 호출 후 창 제목 "TimeTable"로 찾기).
+
+## 구조
+
+```
+src/
+  App.tsx                 위젯 틀: 상단 바(보기·테마·스티커·고정·닫기), 하단 바(잠금)
+  App.css                 모든 스타일. 테마 레이어 → 기본 → 위젯 틀 → 그리드 순
+  types.ts                Block, Theme, Palette, GridSettings 타입
+  themes.ts               내장 테마 목록과 applyTheme()
+  sampleData.ts           임시 예시 블록 (저장 기능 생기면 제거)
+  components/
+    WeekGrid.tsx          주간 그리드 렌더링
+src-tauri/
+  tauri.conf.json         창 설정 (테두리 없음, 투명, 아크릴, alwaysOnBottom)
+  capabilities/default.json  프론트에서 쓰는 창 API 권한 목록
+  src/lib.rs              Tauri 진입점
+```
+
+## 코드 규칙
+
+- **색은 컴포넌트에 하드코딩하지 않는다.** 모든 색은 CSS 변수로만 쓴다.
+  - 팔레트 변수: `--c-text`, `--c-sub`, `--c-accent`, `--c-surface`, `--b0`~`--b3`(블록 색). `themes.ts`의 `applyTheme()`가 설정한다.
+  - 구조 변수: `--panel-bg`, `--line`, `--block-bg` 등. `App.css`에서 `:root[data-style="glass|paper"]`별로 팔레트 변수를 조합해 정의한다.
+  - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입에 이름을 추가하고 `App.css`에 `:root[data-style="..."]` 블록 하나를 추가하면 되도록 유지한다.
+- **시간 표현**: 자정부터의 시간(소수). `9.5` = 09:30. 자정을 넘기면 24 이상으로 이어간다 (`25` = 다음 날 01:00). 표시할 때는 `formatTime()`을 쓴다.
+- **요일**: `0` = 월요일 … `6` = 일요일.
+- 블록 위치는 그리드 높이 대비 **퍼센트**로 계산해서 창 크기가 바뀌어도 맞게 늘어나게 한다.
+- 새 창 API를 쓰면 `src-tauri/capabilities/default.json`에 권한을 추가해야 한다 (안 하면 조용히 실패한다).
+- UI 문구는 한국어. 짧고 담백하게.
+- 잠금 상태(`locked`)일 때는 블록과 스티커의 모든 편집 상호작용을 막아야 한다. 새 편집 기능을 만들 때 항상 잠금 상태를 확인한다.
+
+## 알려진 함정
+
+- `tauri.conf.json`의 `alwaysOnBottom`이 창 생성 시 윈도우에서 적용되지 않는다 → `App.tsx`에서 마운트 시 `setAlwaysOnBottom(true)`을 한 번 더 호출한다.
+- `data-tauri-drag-region`은 그 속성이 붙은 요소에만 적용되고 자식에는 적용되지 않는다. 드래그 가능해야 하는 텍스트에도 속성을 붙이거나 `pointer-events: none`을 준다.
+- Glass의 흐림은 CSS `backdrop-filter`가 아니라 윈도우 아크릴 효과(`setEffects`)로 만든다. 웹뷰는 창 바깥(바탕화면)을 흐리게 할 수 없기 때문이다. Paper 테마로 바꿀 때는 `clearEffects()`.
+- 현재 바탕화면 층 모드는 Win+D(바탕화면 보기)에 같이 숨겨진다. 완전히 바탕화면에 붙이려면 WorkerW 방식이 필요하다 (로드맵 참고).
+- PowerShell로 스크린샷을 찍을 때 DPI 인식을 켜지 않으면 좌표가 어긋나 잘린다.
