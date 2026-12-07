@@ -47,22 +47,26 @@ npm run tauri build    # 설치 파일(.exe/.msi) 생성
 
 ```
 src/
-  App.tsx                 앱 상태의 중심: 블록(실행 취소 기록 포함), 테마, 고정, 잠금, 저장, 단축키,
-                          편집 창·우클릭 메뉴 열기. 상단 바와 하단 바(잠금)도 여기
+  App.tsx                 앱 상태의 중심: 시간표(실행 취소 기록 포함), 보관함, 테마, 고정, 잠금, 보기(주/하루),
+                          보고 있는 날짜(cursor), 수정 범위(scope), 저장, 단축키, 편집 창·메뉴·패널 열기.
+                          상단 바(이동·도구)와 하단 바(수정 범위·잠금)도 여기
   App.css                 모든 스타일. 테마 레이어 → 기본 → 위젯 틀 → 그리드 → 편집 상호작용 → 대화상자 → 메뉴
   types.ts                Block, Theme, Palette, GridSettings 타입
   themes.ts               내장 테마 목록과 applyTheme()
   sampleData.ts           첫 실행 때만 쓰는 예시 블록
   components/
-    WeekGrid.tsx          주간 그리드 + 포인터 상호작용 (드래그 생성·이동·위아래 리사이즈, 더블클릭, 우클릭)
+    TimeGrid.tsx          시간 그리드 (columns 7개 = 주간, 1개 = 하루) + 포인터 상호작용
+                          (드래그 생성·이동·위아래 리사이즈, 더블클릭, 우클릭)
     BlockEditor.tsx       블록 편집 대화상자 (제목, 요일, 시간, 색, 메모)
-    BlockMenu.tsx         블록 우클릭 메뉴 (편집, 복제, 색, 삭제)
+    BlockMenu.tsx         블록 우클릭 메뉴 (편집, 복제, 색, 되돌리기, 이 주만 빼기, 삭제)
+    SlotPanel.tsx         주간 시간표 보관함 패널
   hooks/
     useHistory.ts         실행 취소/다시 실행이 되는 상태
   lib/
     time.ts               시간 계산·표시 (formatTime, parseTime, snapTo, mondayOf, DAY_NAMES)
     layout.ts             겹치는 블록 나란히 배치 계산
-    storage.ts            저장 형식(SavedState)과 Rust 저장 명령 호출
+    schedule.ts           시간표 모델: 매주 시간표(base) + 주별 변경(weeks). 모든 수정은 여기 순수 함수로
+    storage.ts            저장 형식(SavedState v2), v1 변환, Rust 저장 명령 호출
 src-tauri/
   tauri.conf.json         창 설정 (테두리 없음, 투명, 아크릴, alwaysOnBottom)
   capabilities/default.json  프론트에서 쓰는 창 API 권한 목록
@@ -78,6 +82,8 @@ src-tauri/
   - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입에 이름을 추가하고 `App.css`에 `:root[data-style="..."]` 블록 하나를 추가하면 되도록 유지한다.
 - **시간 표현**: 자정부터의 시간(소수). `9.5` = 09:30. 자정을 넘기면 24 이상으로 이어간다 (`25` = 다음 날 01:00). 표시할 때는 `formatTime()`을 쓴다.
 - **요일**: `0` = 월요일 … `6` = 일요일.
+- **시간표 수정은 반드시 `lib/schedule.ts` 함수로** 한다 (`updateBlock`, `createBlock`, `deleteBlock`, `skipThisWeek`, `revertBlock` …). 화면의 블록은 `DisplayBlock`(source: base / changed / added)이고, 수정 범위(`EditScope`: all / week)에 따라 매주 시간표 또는 그 주의 변경으로 들어간다. App에서 `schedule.base`를 직접 바꾸지 않는다.
+- 주는 월요일 날짜 문자열 `weekKey()` ("2026-12-07")로 구분한다.
 - 블록 위치는 그리드 높이 대비 **퍼센트**로 계산해서 창 크기가 바뀌어도 맞게 늘어나게 한다.
 - 새 창 API를 쓰면 `src-tauri/capabilities/default.json`에 권한을 추가해야 한다 (안 하면 조용히 실패한다).
 - UI 문구는 한국어. 짧고 담백하게.

@@ -6,12 +6,15 @@ interface Props {
   block: Block;
   isNew: boolean;
   grid: GridSettings;
+  /** Where the change applies, e.g. "매주 반복돼요" */
+  note: string;
+  deleteLabel: string;
   onSave: (block: Block) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
 }
 
-export function BlockEditor({ block, isNew, grid, onSave, onDelete, onClose }: Props) {
+export function BlockEditor({ block, isNew, grid, note, deleteLabel, onSave, onDelete, onClose }: Props) {
   const [title, setTitle] = useState(block.title);
   const [memo, setMemo] = useState(block.memo ?? "");
   const [day, setDay] = useState<DayIndex>(block.day);
@@ -102,10 +105,11 @@ export function BlockEditor({ block, isNew, grid, onSave, onDelete, onClose }: P
         <div className="actions">
           {!isNew && (
             <button className="btn btn-danger" onClick={() => onDelete(block.id)}>
-              삭제
+              {deleteLabel}
             </button>
           )}
           <span className="spacer" />
+          <span className="note">{note}</span>
           <button className="btn" onClick={onClose}>
             취소
           </button>

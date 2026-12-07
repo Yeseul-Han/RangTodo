@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Block, DayIndex, GridSettings } from "../types";
-import { DAY_NAMES, clamp, formatTime, mondayOf, snapTo } from "../lib/time";
+import { DAY_NAMES, clamp, formatTime, snapTo } from "../lib/time";
 import { layoutDay } from "../lib/layout";
+import type { DisplayBlock } from "../lib/schedule";
+
+export interface Column {
+  day: DayIndex;
+  date: Date;
+}
 
 /** Pointer travel (px) before a press counts as a drag rather than a click. */
 const DRAG_THRESHOLD = 3;
@@ -21,7 +27,11 @@ interface DragState {
 }
 
 interface Props {
-  blocks: Block[];
+  /** One entry per visible column: 7 for the week view, 1 for the day view */
+  columns: Column[];
+  blocks: DisplayBlock[];
+  /** Show memos inside blocks (day view has room for them) */
+  showMemo: boolean;
   grid: GridSettings;
   locked: boolean;
   selectedId: string | null;
@@ -40,8 +50,9 @@ function nowHours(grid: GridSettings, now: Date) {
   return h < grid.startHour && h + 24 <= grid.endHour ? h + 24 : h;
 }
 
-export function WeekGrid(props: Props) {
-  const { blocks, grid, locked, selectedId, pending } = props;
+export function TimeGrid(props: Props) {
+  const { columns, blocks, grid, locked, selectedId, pending, showMemo } = props;
+  const n = columns.length;
   const colsRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const [draft, setDraft] = useState<Block | null>(null);
@@ -59,7 +70,8 @@ export function WeekGrid(props: Props) {
 
   function pointToGrid(clientX: number, clientY: number) {
     const r = colsRef.current!.getBoundingClientRect();
-    const day = clamp(Math.floor(((clientX - r.left) / r.width) * 7), 0, 6) as DayIndex;
+    const col = clamp(Math.floor(((clientX - r.left) / r.width) * n), 0, n - 1);
+    const day = columns[col].day;
     const hour = grid.startHour + ((clientY - r.top) / r.height) * span;
     return { day, hour };
   }
@@ -171,8 +183,8 @@ export function WeekGrid(props: Props) {
 
   // ---------- render data ----------
 
-  const shown = useMemo(() => {
-    let list = draft ? blocks.map((b) => (b.id === draft.id ? draft : b)) : blocks;
+  const shown = useMemo<Block[]>(() => {
+    let list: Block[] = draft ? blocks.map((b) => (b.id === draft.id ? draft : b)) : blocks;
     if (draft && !blocks.some((b) => b.id === draft.id)) list = [...list, draft];
     if (pending) list = [...list, pending];
     return list.filter((b) => b.end > grid.startHour && b.start < grid.endHour);
@@ -180,31 +192,30 @@ export function WeekGrid(props: Props) {
 
   const slots = useMemo(() => {
     const map = new Map<string, { col: number; cols: number }>();
-    for (let d = 0; d < 7; d++) layoutDay(shown.filter((b) => b.day === d)).forEach((v, k) => map.set(k, v));
+    for (const c of columns) layoutDay(shown.filter((b) => b.day === c.day)).forEach((v, k) => map.set(k, v));
     return map;
-  }, [shown]);
+  }, [shown, columns]);
 
-  const monday = mondayOf(now);
+  const sourceOf = useMemo(() => new Map(blocks.map((b) => [b.id, b.source])), [blocks]);
+
   const nh = nowHours(grid, now);
   // Between midnight and the grid end, "today" in the grid is still yesterday's column.
-  const todayIdx = (((now.getDay() + 6) % 7) - (nh >= 24 ? 1 : 0) + 7) % 7;
-  const showNow = nh >= grid.startHour && nh <= grid.endHour;
+  const gridToday = new Date(now);
+  if (nh >= 24) gridToday.setDate(gridToday.getDate() - 1);
+  const todayIdx = columns.findIndex((c) => c.date.toDateString() === gridToday.toDateString());
+  const showNow = todayIdx >= 0 && nh >= grid.startHour && nh <= grid.endHour;
   const hours = Array.from({ length: Math.ceil(span) }, (_, i) => grid.startHour + i);
 
   return (
     <div className="week">
       <div className="week-head">
         <div className="time-col" />
-        {DAY_NAMES.map((name, i) => {
-          const d = new Date(monday);
-          d.setDate(monday.getDate() + i);
-          return (
-            <div key={name} className={`day-head ${i === todayIdx ? "is-today" : ""}`}>
-              <span className="day-name">{name}</span>
-              <span className="day-date">{d.getDate()}</span>
-            </div>
-          );
-        })}
+        {columns.map((c, i) => (
+          <div key={c.day} className={`day-head ${i === todayIdx ? "is-today" : ""}`}>
+            <span className="day-name">{DAY_NAMES[c.day]}</span>
+            <span className="day-date">{c.date.getDate()}</span>
+          </div>
+        ))}
       </div>
 
       <div className="week-body">
@@ -229,24 +240,27 @@ export function WeekGrid(props: Props) {
           {hours.map((h) => (
             <div key={h} className="hour-line" style={{ top: pct(h) }} />
           ))}
-          {DAY_NAMES.map((name, i) => (
+          {columns.map((c, i) => (
             <div
-              key={name}
+              key={c.day}
               className={`day-col ${i === todayIdx ? "is-today" : ""}`}
-              style={{ left: `${(i / 7) * 100}%`, width: `${100 / 7}%` }}
+              style={{ left: `${(i / n) * 100}%`, width: `${100 / n}%` }}
             >
               {shown
-                .filter((b) => b.day === i)
+                .filter((b) => b.day === c.day)
                 .map((b) => {
                   const slot = slots.get(b.id) ?? { col: 0, cols: 1 };
                   const top = Math.max(b.start, grid.startHour);
                   const bottom = Math.min(b.end, grid.endHour);
                   const isDraft = b.id === draft?.id || b.id === pending?.id;
+                  const src = sourceOf.get(b.id);
+                  const isOverride = src === "changed" || src === "added";
                   return (
                     <div
                       key={b.id}
                       data-block-id={b.id}
-                      className={`block ${b.id === selectedId ? "is-selected" : ""} ${isDraft ? "is-draft" : ""}`}
+                      className={`block ${b.id === selectedId ? "is-selected" : ""} ${isDraft ? "is-draft" : ""} ${isOverride ? "is-override" : ""}`}
+                      title={isOverride ? "이 주만 바뀐 일정" : undefined}
                       style={{
                         top: pct(top),
                         height: `calc(${((bottom - top) / span) * 100}% - 2px)`,
@@ -259,6 +273,7 @@ export function WeekGrid(props: Props) {
                       <div className="block-time">
                         {formatTime(b.start)} – {formatTime(b.end)}
                       </div>
+                      {showMemo && b.memo && <div className="block-memo">{b.memo}</div>}
                       {!locked && (
                         <>
                           <div className="handle handle-top" data-handle="top" />
@@ -273,7 +288,7 @@ export function WeekGrid(props: Props) {
           {showNow && (
             <div
               className="now-line"
-              style={{ top: pct(nh), left: `${(todayIdx / 7) * 100}%`, width: `${100 / 7}%` }}
+              style={{ top: pct(nh), left: `${(todayIdx / n) * 100}%`, width: `${100 / n}%` }}
             />
           )}
         </div>

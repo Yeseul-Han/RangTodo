@@ -1,19 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Copy, Pencil, Trash2 } from "lucide-react";
+import { CalendarX, Copy, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import type { BlockSource } from "../lib/schedule";
 
 interface Props {
   x: number;
   y: number;
   color: number;
+  source: BlockSource;
+  deleteLabel: string;
   onEdit: () => void;
   onDuplicate: () => void;
   onColor: (color: number) => void;
   onDelete: () => void;
+  onSkipWeek: () => void;
+  onRevert: () => void;
   onClose: () => void;
 }
 
 /** Right-click menu for a block. Positioned at the cursor, nudged to stay inside the window. */
-export function BlockMenu({ x, y, color, onEdit, onDuplicate, onColor, onDelete, onClose }: Props) {
+export function BlockMenu(props: Props) {
+  const { x, y, color, source, deleteLabel, onEdit, onDuplicate, onColor, onDelete, onSkipWeek, onRevert, onClose } = props;
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
 
@@ -60,8 +66,18 @@ export function BlockMenu({ x, y, color, onEdit, onDuplicate, onColor, onDelete,
         ))}
       </div>
       <div className="menu-sep" />
+      {source === "changed" && (
+        <button className="menu-item" onClick={onRevert}>
+          <RotateCcw size={14} /> 기본으로 되돌리기
+        </button>
+      )}
+      {source !== "added" && (
+        <button className="menu-item" onClick={onSkipWeek}>
+          <CalendarX size={14} /> 이 주만 빼기
+        </button>
+      )}
       <button className="menu-item menu-danger" onClick={onDelete}>
-        <Trash2 size={14} /> 삭제
+        <Trash2 size={14} /> {deleteLabel}
       </button>
     </div>
   );

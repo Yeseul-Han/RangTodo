@@ -390,3 +390,105 @@ button {
 .menu-danger { color: #D9485F; }
 .menu-swatches { display: flex; gap: 6px; padding: 6px 8px; }
 .menu-sep { height: 1px; margin: 4px 2px; background: var(--line); }
+
+/* ---------- Navigation ---------- */
+
+.nav { display: flex; align-items: center; gap: 2px; margin-left: -6px; }
+.icon-btn-sm { width: 22px; height: 26px; }
+.title { padding: 3px 6px; border-radius: 8px; }
+.title:hover { background: var(--btn-bg); }
+.title.is-away { color: var(--c-accent); }
+
+/* ---------- Edit scope ---------- */
+
+.bottom-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+
+.segment {
+  display: flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--btn-bg);
+  font-size: 12px;
+}
+.segment button {
+  padding: 3px 10px;
+  border-radius: 6px;
+  color: var(--c-sub);
+}
+.segment button.is-on {
+  background: var(--pop-bg);
+  color: var(--c-text);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.is-week-scope .segment button.is-on { color: var(--c-accent); }
+.is-week-scope .day-cols { outline: 1.5px dashed var(--c-accent); outline-offset: 2px; }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--btn-bg);
+  color: var(--c-sub);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.chip:hover { color: var(--c-text); }
+.chip-danger:hover { color: #D9485F; }
+
+/* Blocks that differ from the repeating timetable in this week */
+.block.is-override::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c-accent);
+}
+
+.block-memo {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--c-sub);
+  white-space: pre-wrap;
+}
+
+.note { font-size: 11px; color: var(--c-sub); margin-right: 4px; }
+
+/* ---------- Slot panel ---------- */
+
+.panel {
+  position: absolute;
+  z-index: 25;
+  top: 40px;
+  right: 10px;
+  width: min(340px, calc(100% - 20px));
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--pop-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+}
+.panel-title { font-size: 14px; font-weight: 600; }
+.panel-sub, .panel-empty, .panel-notice { font-size: 11px; color: var(--c-sub); }
+.panel-notice { color: var(--c-accent); }
+
+.slot-list { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; }
+.slot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 6px 8px;
+  border-radius: 8px;
+  background: var(--field-bg);
+}
+.slot-info { flex: 1; min-width: 0; }
+.slot-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slot-meta { font-size: 11px; color: var(--c-sub); }

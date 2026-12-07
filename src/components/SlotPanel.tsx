@@ -1,0 +1,114 @@
+import { useEffect, useRef, useState } from "react";
+import { Download, Save, Trash2 } from "lucide-react";
+import type { WeekSlot } from "../lib/storage";
+
+interface Props {
+  slots: WeekSlot[];
+  onSaveNew: (name: string) => void;
+  onOverwrite: (id: string) => void;
+  onLoad: (id: string) => void;
+  onDelete: (id: string) => void;
+  onClose: () => void;
+}
+
+function formatDate(ms: number) {
+  const d = new Date(ms);
+  return `${d.getMonth() + 1}.${d.getDate()}`;
+}
+
+/** Saved copies of the repeating weekly timetable (e.g. 학기 중, 방학, 시험기간). */
+export function SlotPanel({ slots, onSaveNew, onOverwrite, onLoad, onDelete, onClose }: Props) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [name, setName] = useState("");
+  /** Destructive actions ask once more: id + action awaiting a second click */
+  const [confirm, setConfirm] = useState<{ id: string; action: "load" | "overwrite" | "delete" } | null>(null);
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    const close = (e: Event) => {
+      const t = e.target as HTMLElement;
+      if (!ref.current?.contains(t) && !t.closest("[data-slot-toggle]")) onClose();
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("pointerdown", close, true);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("pointerdown", close, true);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [onClose]);
+
+  function act(id: string, action: "load" | "overwrite" | "delete") {
+    if (confirm?.id !== id || confirm.action !== action) {
+      setConfirm({ id, action });
+      return;
+    }
+    setConfirm(null);
+    const slot = slots.find((s) => s.id === id);
+    if (action === "load") {
+      onLoad(id);
+      setNotice(`"${slot?.name}" 불러옴 · Ctrl+Z로 되돌릴 수 있어요`);
+    } else if (action === "overwrite") {
+      onOverwrite(id);
+      setNotice(`"${slot?.name}"에 지금 시간표를 저장했어요`);
+    } else {
+      onDelete(id);
+      setNotice("");
+    }
+  }
+
+  function saveNew() {
+    const n = name.trim();
+    if (!n) return;
+    onSaveNew(n);
+    setName("");
+    setNotice(`"${n}" 저장했어요`);
+  }
+
+  const label = (id: string, action: "load" | "overwrite" | "delete", text: string) =>
+    confirm?.id === id && confirm.action === action ? "한 번 더" : text;
+
+  return (
+    <div ref={ref} className="panel" onKeyDown={(e) => e.stopPropagation()}>
+      <div className="panel-title">주간 시간표 보관함</div>
+      <div className="panel-sub">매주 반복되는 시간표를 이름 붙여 저장해 두고 바꿔 쓸 수 있어요.</div>
+
+      {slots.length === 0 && <div className="panel-empty">저장된 시간표가 없어요.</div>}
+      <div className="slot-list">
+        {slots.map((s) => (
+          <div key={s.id} className="slot">
+            <div className="slot-info">
+              <div className="slot-name">{s.name}</div>
+              <div className="slot-meta">
+                {formatDate(s.savedAt)} · 일정 {s.base.length}개
+              </div>
+            </div>
+            <button className="chip" onClick={() => act(s.id, "load")} title="이 시간표로 바꾸기">
+              <Download size={13} /> {label(s.id, "load", "불러오기")}
+            </button>
+            <button className="chip" onClick={() => act(s.id, "overwrite")} title="지금 시간표로 덮어쓰기">
+              <Save size={13} /> {label(s.id, "overwrite", "덮어쓰기")}
+            </button>
+            <button className="chip chip-danger" onClick={() => act(s.id, "delete")} title="삭제">
+              {confirm?.id === s.id && confirm.action === "delete" ? "한 번 더" : <Trash2 size={13} />}
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div className="row">
+        <input
+          className="field"
+          placeholder="새 이름 (예: 학기 중)"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && saveNew()}
+        />
+        <button className="btn btn-primary" onClick={saveNew}>
+          지금 시간표 저장
+        </button>
+      </div>
+      {notice && <div className="panel-notice">{notice}</div>}
+    </div>
+  );
+}
