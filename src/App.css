@@ -764,3 +764,20 @@ button {
 .opacity-chip input { width: 70px; accent-color: var(--c-accent); }
 .btn-sm { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 4px 10px; }
 .icon-btn:disabled { opacity: 0.35; cursor: default; }
+.field-time { flex: 0 0 64px !important; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* Items outside the visible hours */
+.out-badge {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  pointer-events: auto;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--c-accent);
+  cursor: default;
+}
+.out-up { top: 2px; }
+.out-down { bottom: 2px; }
+.range-row select.field { flex: 1 1 0; }

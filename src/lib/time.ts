@@ -22,6 +22,29 @@ export function parseTime(value: string, grid: GridSettings): number | null {
   return h < grid.startHour ? h + 24 : h;
 }
 
+/**
+ * Loose 24-hour input → "HH:MM", or null. Accepts "9", "930", "0930", "9:30", "9.30".
+ * Hours 0–23, minutes 0–59.
+ */
+export function normalizeTime(raw: string): string | null {
+  const v = raw.trim().replace(/[.\s]/g, ":");
+  let h: number;
+  let m: number;
+  const colon = /^(\d{1,2}):(\d{1,2})$/.exec(v);
+  if (colon) {
+    h = Number(colon[1]);
+    m = Number(colon[2]);
+  } else if (/^\d{1,2}$/.test(v)) {
+    h = Number(v);
+    m = 0;
+  } else if (/^\d{3,4}$/.test(v)) {
+    h = Number(v.slice(0, -2));
+    m = Number(v.slice(-2));
+  } else return null;
+  if (h > 23 || m > 59) return null;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
 export function mondayOf(date: Date) {
   const d = new Date(date);
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));

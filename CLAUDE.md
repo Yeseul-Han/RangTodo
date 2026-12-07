@@ -69,6 +69,8 @@ src/
     Stickers.tsx          스티커 그리기(StickerLayer: back = 블록 뒤, front = 맨 앞, 블록 위 흐리게),
                           편집 손잡이(StickerFrames: 끌기 이동, 모서리 크기, 위 손잡이 회전, 휠), 이미지 URL 캐시
     StickerBar.tsx        스티커 편집 중 하단 바 (이미지 추가, 반전, 투명도, 앞/뒤, 블록 위 흐리게, 삭제, 완료)
+    SettingsPanel.tsx     설정 패널 (시간 범위, 스냅, 윈도우 시작 시 실행)
+    TimeInput.tsx         24시간 시간 입력칸 (normalizeTime)
     ThemePanel.tsx        꾸미기 패널 (스타일, 팔레트 프리셋, 색 직접 고르기, Colorhunt 링크·HEX 붙여넣기, 내 테마 저장)
   hooks/
     useHistory.ts         실행 취소/다시 실행이 되는 상태
@@ -81,7 +83,8 @@ src/
 src-tauri/
   tauri.conf.json         창 설정 (테두리 없음, 투명, alwaysOnBottom, 980x600)
   capabilities/default.json  프론트에서 쓰는 창 API 권한 목록
-  src/lib.rs              Tauri 진입점 + load_state / save_state, save_sticker / read_sticker / prune_stickers 명령
+  src/lib.rs              Tauri 진입점 + load_state / save_state, save_sticker / read_sticker / prune_stickers 명령,
+                          트레이 아이콘(열기·종료), 창 위치 저장(window-state 플러그인 + 이동 시 저장), 자동 실행 플러그인
                           (%APPDATA%\com.timetable.widget\state.json, 임시 파일에 쓰고 교체, 직전 저장본은 state.backup.json.
                           스티커 이미지는 같은 폴더의 stickers\<uuid>.<확장자>. 안 쓰는 파일은 7일 지나야 시작할 때 지운다)
 ```
@@ -120,6 +123,12 @@ src-tauri/
 - `<input type="time">`은 OS 언어 설정을 따라 "03:00 PM"처럼 보인다. 값 자체는 항상 "HH:MM" 24시간 형식이다.
 - 저장 형식을 바꾸면 `SavedState.version`을 올리고 불러올 때 이전 버전을 변환한다. 사용자의 기존 시간표를 날리면 안 된다.
 - 웹뷰 기본 우클릭 메뉴(새로고침·검사)는 `App.tsx`에서 전역으로 막는다.
+- ✕ 버튼은 창을 숨긴다(`hide`). 앱 종료는 트레이 메뉴의 "종료"(`app.exit`)뿐이다.
+- window-state 플러그인은 정상 종료 때만 저장한다. 위젯은 거의 종료되지 않으므로 `lib.rs`의 `save_window_on_change`가 이동·크기 변경 0.6초 뒤에 저장한다.
+- 자동 실행(autostart)은 지금 실행 중인 exe 경로를 레지스트리에 등록한다. 개발 중에 켜면 debug exe가 등록되니 테스트 후 꼭 끈다.
+- 개발 모드 exe에는 아이콘 변경이 바로 반영되지 않을 수 있다 (트레이에 Tauri 기본 아이콘). 릴리스 빌드에서 확인한다.
+- 위젯 상단 버튼은 작고 촘촘해서 computer-use로 누를 때 옆 버튼(고정 📌)을 누르기 쉽다. 누르기 전에 zoom으로 정확한 위치를 확인한다.
+- `TaskStop`으로 `npm run tauri dev`를 멈춰도 timetable.exe와 vite(node, 1420 포트)가 남을 수 있다. PID를 확인해 직접 종료한 뒤 다시 실행한다.
 - CSS 변수 안의 `var()`는 그 변수를 선언한 요소에서 계산된다. `:root`에 `--x: var(--bc)`처럼 블록마다 다른 변수를 참조하면 `:root`에는 `--bc`가 없어서 무효가 된다. 블록별 값은 `.block` 규칙에 직접 쓴다 (종이 스타일 블록 배경이 이 문제로 빠져 있었음).
 - 위젯이 Claude 앱 등 다른 창에 가려져 있으면 화면 캡처(CopyFromScreen)에 위젯이 안 찍힌다. `PrintWindow(hwnd, dc, 2)`(PW_RENDERFULLCONTENT)를 쓰면 가려져 있어도 위젯 내용을 캡처할 수 있다.
 - computer-use로 위젯을 처음 클릭하면 창 활성화만 되고 버튼이 안 눌릴 때가 있다. 결과가 안 바뀌었으면 한 번 더 누른다.

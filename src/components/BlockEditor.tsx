@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Repeat } from "lucide-react";
 import type { DayIndex, GridSettings, Task } from "../types";
 import { DAY_NAMES, formatTime, parseTime } from "../lib/time";
+import { TimeInput } from "./TimeInput";
 
 interface Props {
   task: Task;
@@ -72,21 +73,9 @@ export function BlockEditor({ task, isNew, grid, onSave, onDelete, onUnplace, on
                   </option>
                 ))}
               </select>
-              <input
-                className="field"
-                type="time"
-                step={grid.snap * 3600}
-                value={start}
-                onChange={(e) => (setStart(e.target.value), setError(""))}
-              />
+              <TimeInput value={start} step={grid.snap} onChange={(t) => (setStart(t), setError(""))} />
               <span className="dash">–</span>
-              <input
-                className="field"
-                type="time"
-                step={grid.snap * 3600}
-                value={end}
-                onChange={(e) => (setEnd(e.target.value), setError(""))}
-              />
+              <TimeInput value={end} step={grid.snap} onChange={(t) => (setEnd(t), setError(""))} />
             </div>
             {error && <div className="error">{error}</div>}
           </>

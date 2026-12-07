@@ -11,6 +11,7 @@ import {
   Palette,
   Pin,
   PinOff,
+  Settings as SettingsIcon,
   Sticker as StickerIcon,
   X,
 } from "lucide-react";
@@ -24,6 +25,8 @@ import { SlotPanel } from "./components/SlotPanel";
 import { ThemePanel } from "./components/ThemePanel";
 import { StickerFrames, StickerLayer, seedStickerUrl, useStickerUrls } from "./components/Stickers";
 import { StickerBar } from "./components/StickerBar";
+import { SettingsPanel } from "./components/SettingsPanel";
+import { disable as disableAutostart, enable as enableAutostart, isEnabled as autostartEnabled } from "@tauri-apps/plugin-autostart";
 import { SparkleLayer, useSparkles } from "./components/Sparkles";
 import { useHistory } from "./hooks/useHistory";
 import {
@@ -120,8 +123,12 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ task: Task; isNew: boolean } | null>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
-  const [slotsOpen, setSlotsOpen] = useState(false);
-  const [themeOpen, setThemeOpen] = useState(false);
+  /** At most one popover panel at a time */
+  const [openPanel, setOpenPanel] = useState<"slots" | "theme" | "settings" | null>(null);
+  const togglePanel = (p: "slots" | "theme" | "settings") => setOpenPanel((cur) => (cur === p ? null : p));
+  const closePanel = useCallback(() => setOpenPanel(null), []);
+  /** null until known (or when not running inside Tauri) */
+  const [autostart, setAutostart] = useState<boolean | null>(null);
   const [listDrag, setListDrag] = useState<ListDrag | null>(null);
   const gridApi = useRef<GridApi | null>(null);
   const { bursts, spawn } = useSparkles();
@@ -439,6 +446,23 @@ export default function App() {
     setStickerDraft(null);
   }
 
+  // ---------- start with Windows ----------
+
+  useEffect(() => {
+    autostartEnabled()
+      .then((on) => setAutostart(typeof on === "boolean" ? on : null))
+      .catch(() => setAutostart(null));
+  }, []);
+
+  async function toggleAutostart(on: boolean) {
+    try {
+      await (on ? enableAutostart() : disableAutostart());
+      setAutostart(await autostartEnabled());
+    } catch (e) {
+      console.error("autostart failed", e);
+    }
+  }
+
   // ---------- lock / pin ----------
 
   function toggleLock() {
@@ -577,24 +601,18 @@ export default function App() {
             {view === "week" ? <CalendarDays size={16} /> : <CalendarRange size={16} />}
           </button>
           <button
-            className={`icon-btn ${slotsOpen ? "is-on" : ""}`}
+            className={`icon-btn ${openPanel === "slots" ? "is-on" : ""}`}
             title="루틴 보관함"
             data-slot-toggle
-            onClick={() => {
-              setThemeOpen(false);
-              setSlotsOpen((o) => !o);
-            }}
+            onClick={() => togglePanel("slots")}
           >
             <Archive size={16} />
           </button>
           <button
-            className={`icon-btn ${themeOpen ? "is-on" : ""}`}
+            className={`icon-btn ${openPanel === "theme" ? "is-on" : ""}`}
             title="꾸미기"
             data-theme-toggle
-            onClick={() => {
-              setSlotsOpen(false);
-              setThemeOpen((o) => !o);
-            }}
+            onClick={() => togglePanel("theme")}
           >
             <Palette size={16} />
           </button>
@@ -607,13 +625,21 @@ export default function App() {
             <StickerIcon size={16} />
           </button>
           <button
+            className={`icon-btn ${openPanel === "settings" ? "is-on" : ""}`}
+            title="설정"
+            data-settings-toggle
+            onClick={() => togglePanel("settings")}
+          >
+            <SettingsIcon size={16} />
+          </button>
+          <button
             className={`icon-btn ${pinned ? "is-on" : ""}`}
             title={pinned ? "고정 해제 (바탕화면으로)" : "다른 창 위에 고정"}
             onClick={togglePin}
           >
             {pinned ? <Pin size={16} /> : <PinOff size={16} />}
           </button>
-          <button className="icon-btn" title="닫기" onClick={() => appWindow.close()}>
+          <button className="icon-btn" title="숨기기 (트레이 아이콘으로 다시 열기)" onClick={() => appWindow.hide()}>
             <X size={16} />
           </button>
         </div>
@@ -700,18 +726,31 @@ export default function App() {
         </div>
       )}
 
-      {slotsOpen && (
+      {openPanel === "settings" && (
+        <SettingsPanel
+          grid={grid}
+          autostart={autostart}
+          onGrid={(g) => {
+            setGrid(g);
+            setToday(gridToday(g));
+          }}
+          onAutostart={toggleAutostart}
+          onClose={closePanel}
+        />
+      )}
+
+      {openPanel === "slots" && (
         <SlotPanel
           slots={slots}
           onSaveNew={saveSlot}
           onOverwrite={overwriteSlot}
           onLoad={loadSlot}
           onDelete={(id) => setSlots((list) => list.filter((x) => x.id !== id))}
-          onClose={() => setSlotsOpen(false)}
+          onClose={closePanel}
         />
       )}
 
-      {themeOpen && (
+      {openPanel === "theme" && (
         <ThemePanel
           spec={theme}
           slots={themeSlots}
@@ -732,7 +771,7 @@ export default function App() {
             }
           }}
           onDelete={(id) => setThemeSlots((list) => list.filter((x) => x.id !== id))}
-          onClose={() => setThemeOpen(false)}
+          onClose={closePanel}
         />
       )}
 

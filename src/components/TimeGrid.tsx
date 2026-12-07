@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Check } from "lucide-react";
 import type { Block, DayIndex, GridSettings } from "../types";
 import { DAY_NAMES, clamp, formatTime, snapTo } from "../lib/time";
@@ -337,6 +337,30 @@ export function TimeGrid(props: Props) {
                 })}
             </div>
           ))}
+          {columns.map((c, i) => {
+            // Items on this day that fall completely outside the visible hours.
+            const day = items.filter((b) => b.day === c.day);
+            const above = day.filter((b) => b.end <= grid.startHour);
+            const below = day.filter((b) => b.start >= grid.endHour);
+            const badge = (list: GridItem[], dir: "up" | "down") =>
+              list.length > 0 && (
+                <div
+                  className={`out-badge out-${dir}`}
+                  style={{ left: `${(i / n) * 100}%`, width: `${100 / n}%` }}
+                  title={list.map((b) => `${formatTime(b.start)} ${b.title}`).join("\n")}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                >
+                  {dir === "up" ? "▲" : "▼"} {list.length}개 더
+                </div>
+              );
+            return (
+              <Fragment key={`out-${c.day}`}>
+                {badge(above, "up")}
+                {badge(below, "down")}
+              </Fragment>
+            );
+          })}
           {showNow && (
             <div
               className="now-line"

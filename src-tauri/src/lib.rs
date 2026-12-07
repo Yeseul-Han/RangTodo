@@ -2,7 +2,15 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 use tauri::ipc::{InvokeBody, Request, Response};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use tauri::WindowEvent;
+use tauri_plugin_window_state::{AppHandleExt, StateFlags};
+
+const WINDOW_FLAGS: StateFlags = StateFlags::POSITION.union(StateFlags::SIZE);
 
 const STATE_FILE: &str = "state.json";
 const BACKUP_FILE: &str = "state.backup.json";
@@ -119,9 +127,87 @@ fn prune_stickers(app: AppHandle, keep: Vec<String>) -> Result<u32, String> {
     Ok(removed)
 }
 
+// ---------- Tray ----------
+// The widget's ✕ only hides the window; the tray icon brings it back or quits the app.
+
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+fn build_tray(app: &tauri::App) -> tauri::Result<()> {
+    let show = MenuItem::with_id(app, "show", "시간표 열기", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &quit])?;
+    let mut tray = TrayIconBuilder::with_id("main")
+        .tooltip("TimeTable")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "show" => show_main(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+/// The plugin saves on a clean exit only. The widget is usually never "closed" (✕ hides it, and
+/// Windows may end it at shutdown), so also save shortly after every move or resize.
+fn save_window_on_change(app: &tauri::App) {
+    let Some(window) = app.get_webview_window("main") else { return };
+    let handle = app.handle().clone();
+    let latest = Arc::new(AtomicU64::new(0));
+    window.on_window_event(move |event| {
+        if !matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_)) {
+            return;
+        }
+        let n = latest.fetch_add(1, Ordering::SeqCst) + 1;
+        let (handle, latest) = (handle.clone(), latest.clone());
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            if latest.load(Ordering::SeqCst) == n {
+                let _ = handle.save_window_state(WINDOW_FLAGS);
+            }
+        });
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Remembers where the widget sits and how big it is (saved on close, restored on start).
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(WINDOW_FLAGS)
+                .build(),
+        )
+        // "윈도우 켤 때 같이 실행" in the settings panel.
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .setup(|app| {
+            build_tray(app)?;
+            save_window_on_change(app);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![load_state, save_state, save_sticker, read_sticker, prune_stickers])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
