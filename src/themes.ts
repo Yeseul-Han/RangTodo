@@ -147,6 +147,15 @@ export function resolvePalette(spec: ThemeSpec, under?: Under): Palette {
   const onAccent = contrast(WHITE, accent) >= 3 ? WHITE : "#1A1A1A";
 
   const blocks = cols.map((c) => (contrast(c, surface) < 1.5 ? ensureContrast(c, surface, 1.5) : c)) as Palette["blocks"];
+  // A gray has only its lightness to stand out with; a vivid color reads by hue at a much lower contrast,
+  // and keeps its look (yellow stays yellow) unless it nearly matches the background.
+  const inkOn = (bg: string) =>
+    blocks.map((c) => {
+      const need = toHsl(c)[1] < 0.3 ? 3.5 : 1.4;
+      return contrast(c, bg) < need ? ensureContrast(c, bg, need) : c;
+    }) as Palette["blocks"];
+  const listInk = inkOn(backdrop);
+  const blockInk = inkOn(blockBg);
 
   // A mid-tone backdrop (e.g. a gray-ish photo) caps contrast near 4.6 for any color:
   // then the widget text gets an outline in the opposite tone.
@@ -155,7 +164,7 @@ export function resolvePalette(spec: ThemeSpec, under?: Under): Palette {
   const halo =
     contrast(text, backdrop) < (spec.textColor ? 4.5 : 7) || (under?.busy && !spec.image) ? (isDark(text) ? WHITE : INK) : null;
 
-  return { text, sub, accent, surface, blocks, onAccent, backdrop, popText, popSub, blockText, blockSub, halo };
+  return { text, sub, accent, surface, blocks, listInk, blockInk, onAccent, backdrop, popText, popSub, blockText, blockSub, halo };
 }
 
 /** Background opacity per style when the theme doesn't set one. Glass starts fully clear. */
@@ -215,6 +224,14 @@ export function applyTheme(spec: ThemeSpec, under?: Under) {
     // Text on a solid block of this color (pop style)
     set(`--b${i}-on`, contrast("#FFFFFF", c) >= 4.5 ? "#FFFFFF" : "#16161A");
   });
+  // Lines and check circles: on the list (widget backdrop) and inside blocks, with the check mark's color
+  const ink = (name: string, list: string[]) =>
+    list.forEach((c, i) => {
+      set(`--b${i}-${name}`, c);
+      set(`--b${i}-${name}-on`, contrast("#FFFFFF", c) >= contrast("#16161A", c) ? "#FFFFFF" : "#16161A");
+    });
+  ink("w", p.listInk);
+  ink("k", p.blockInk);
   // 1% floor: a fully clear window could let clicks on empty areas fall through to the desktop
   set("--idle", `${Math.max(1, Math.round(opacityOf(spec) * 100))}%`);
   const r = radiusOf(spec);

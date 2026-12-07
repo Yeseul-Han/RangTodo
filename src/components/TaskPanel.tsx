@@ -85,7 +85,11 @@ export function TaskPanel(props: Props) {
       <div
         key={t.id}
         className={`task ${done ? "is-done" : ""} ${props.draggingId === t.id ? "is-dragging" : ""}`}
-        style={{ ["--bc" as string]: `var(--b${t.color})` }}
+        style={{
+          ["--bc" as string]: `var(--b${t.color})`,
+          ["--bk" as string]: `var(--b${t.color}-w)`,
+          ["--bk-on" as string]: `var(--b${t.color}-w-on)`,
+        }}
         onPointerDown={(e) => {
           if ((e.target as HTMLElement).closest("button")) return;
           props.onRowPointerDown(t.id, e);

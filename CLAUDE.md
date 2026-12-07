@@ -113,6 +113,8 @@ src-tauri/
   - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입, `STYLES`, `STYLE_PRESETS`, `DEFAULT_IDLE`/`ROUND_RADIUS`/`DEFAULT_ROUND`, `TEXT_CONTRAST`에 넣고 `App.css`에 `:root[data-style="..."]` 블록을 추가한다.
   - 글자색은 세 벌: `--c-text/--c-sub`(위젯 위, 사진+가림 기준 `backdrop`), `--pop-text/--pop-sub`(팝업·입력칸·툴팁, 배경색 기준), `--block-text/--block-sub`(블록 안). 팝업류는 App.css에서 `--c-text`를 `--pop-text`로 덮어쓴다. **새 팝업 요소를 만들면 그 목록(.panel, .dialog, .menu, .field …)에 넣는다.** 대비가 모자라면 `data-halo`로 글자 테두리.
   - 팝 스타일 블록 글자색은 `--b0-on`~`--b3-on`(블록 색 위에서 흰색/검정 중 대비 좋은 쪽).
+  - 체크 원·블록 왼쪽 줄은 `--bk`(목록 = `--bN-w`, 블록 = `--bN-k`, 무채색만 대비 3.5로 밈)와 체크 표시색 `--bk-on`. 블록 채우기(팝·종이)는 계속 `--bc`.
+  - `--btn-bg`(버튼·칩·호버 바탕): 유리·투명 위젯에선 글자색 덧칠, 팝업 안은 팝업 글자색 기준으로 다시 정의.
 - **시간 표시**: 화면에는 `formatTime`/`formatRange`, 입력칸 값·저장에는 `formatHHMM`(항상 "HH:MM"). `GridSettings.clock12`가 오전/오후 표시.
 - **배경 사진**: `ThemeSpec.image` = "preset:<id>" 또는 스티커 폴더 파일 이름, `imageVeil` = 바탕색 덮기. `.widget-bg`(App)가 그리고 투명도(`--idle`)를 따른다. 파일 정리(prune) 때 테마·내 테마의 사진 파일도 남긴다.
 - **시간 표현**: 자정부터의 시간(소수). `9.5` = 09:30. 자정을 넘기면 24 이상으로 이어간다 (`25` = 다음 날 01:00). 표시할 때는 `formatTime()`을 쓴다.
@@ -130,6 +132,7 @@ src-tauri/
 - UI 문구는 한국어. 짧고 담백하게.
 - 스티커 편집 모드(`stickerMode`) 중에는 그리드와 할일 목록을 잠금처럼 막는다 (`locked || stickerMode`). Ctrl+Z/Y와 Delete는 스티커에 적용된다 (스티커는 할일과 따로 `useHistory`).
 - 스티커 레이어는 마우스를 받지 않는다(`pointer-events: none`). 편집은 편집 모드의 `StickerFrames`에서만 한다.
+- 스티커 편집 틀은 그리는 순서(`drawOrder`: 블록 뒤 → 앞)로 놓고, 누를 때 `pick`이 그 점에 실제로 그려진 맨 위 스티커를 고른다(투명 여백은 통과).
 - 엿보기: App의 `onPointerMove`가 마우스 아래 `.block`/`.task` 상자(`peekRect`)를 앞 `StickerLayer`에 넘기고, `covers()`가 그림 알파값(`alphaMask` 캐시)으로 실제로 덮는지 보고 투명하게(`PEEK_FADE`).
 - ~~잠금 상태(`locked`)일 때는 편집을 막는다~~ → 7.7에서 잠금 버튼을 없앴다. `App.tsx`의 `locked`는 항상 `false`인 상수로 남아 있다 (편집 막는 코드는 스티커 편집 모드 `stickerMode`와 함께 쓰이므로 유지). 오른쪽 아래 자리는 고정(📌) 버튼.
 - 대화상자·메뉴·패널 배경은 `--pop-bg`, 입력칸은 `--field-bg`. **새 스타일에도 반드시 정의한다** (팝에 빠져서 창이 투명하게 뜬 적 있음).
@@ -151,6 +154,7 @@ src-tauri/
 - 테스트할 때 computer-use 클릭은 직후 포커스를 원래 앱으로 돌려놓아서 포커스 관련 동작을 확인할 수 없다. PowerShell `SetForegroundWindow`로 위젯을 앞으로 가져와 확인한다. 겹침 테스트용 창은 직접 만든 창만 쓰고, 사용자의 기존 창(메모장 등)은 절대 옮기거나 닫지 않는다.
 - 현재 바탕화면 층 모드는 Win+D(바탕화면 보기)에 같이 숨겨진다. 완전히 바탕화면에 붙이려면 WorkerW 방식이 필요하다 (로드맵 참고).
 - PowerShell로 스크린샷을 찍을 때 DPI 인식을 켜지 않으면 좌표가 어긋나 잘린다.
+- 버튼에 기본 안쪽 여백(1px 6px)이 남아 있다. 너비를 줄인 아이콘 버튼은 `padding: 0`이 없으면 아이콘이 한쪽으로 밀린다.
 - `<input type="time">`은 OS 언어 설정을 따라 "03:00 PM"처럼 보인다. 값 자체는 항상 "HH:MM" 24시간 형식이다.
 - 저장 형식을 바꾸면 `SavedState.version`을 올리고 불러올 때 이전 버전을 변환한다. 사용자의 기존 시간표를 날리면 안 된다.
 - 웹뷰 기본 우클릭 메뉴(새로고침·검사)는 `App.tsx`에서 전역으로 막는다.

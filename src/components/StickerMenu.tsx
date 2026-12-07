@@ -23,16 +23,30 @@ export function reorderSticker(list: Sticker[], id: string, op: StickerOrder): S
   return list.map((x) => (same(x) ? reordered[k++] : x));
 }
 
+/** Where a sticker stands in its stacking group, so the menu can grey out moves that do nothing. */
+export function stackInfo(list: Sticker[], id: string) {
+  const s = list.find((x) => x.id === id);
+  const view = (x: Sticker) => (x.view ?? "week") === (s?.view ?? "week");
+  const group = list.filter((x) => view(x) && x.layer === s?.layer);
+  return {
+    i: s ? group.indexOf(s) : 0,
+    n: group.length,
+    /** A behind-blocks sticker with front stickers in the same view: those stay on top of it whatever its order */
+    under: s?.layer === "back" && list.some((x) => view(x) && x.layer !== "back"),
+  };
+}
+
 interface Props {
   x: number;
   y: number;
+  stack: ReturnType<typeof stackInfo>;
   onOrder: (op: StickerOrder) => void;
   onDelete: () => void;
   onClose: () => void;
 }
 
 /** Right-click menu on a sticker while decorating: stacking order among stickers, delete. */
-export function StickerMenu({ x, y, onOrder, onDelete, onClose }: Props) {
+export function StickerMenu({ x, y, stack, onOrder, onDelete, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
 
@@ -67,11 +81,17 @@ export function StickerMenu({ x, y, onOrder, onDelete, onClose }: Props) {
   ];
   return (
     <div ref={ref} className="menu" style={pos} data-sticker-frame>
-      {items.map(([op, label, Icon]) => (
-        <button key={op} className="menu-item" onClick={() => onOrder(op)}>
-          <Icon size={14} /> {label}
-        </button>
-      ))}
+      {items.map(([op, label, Icon]) => {
+        const top = stack.i >= stack.n - 1;
+        const bottom = stack.i <= 0;
+        const idle = op === "front" || op === "forward" ? top : bottom;
+        return (
+          <button key={op} className="menu-item" disabled={idle} onClick={() => onOrder(op)}>
+            <Icon size={14} /> {label}
+          </button>
+        );
+      })}
+      {stack.under && <div className="menu-note">블록 뒤 스티커라서 블록 앞 스티커보다 늘 뒤에 보여요</div>}
       <div className="menu-sep" />
       <button className="menu-item menu-danger" onClick={onDelete}>
         <Trash2 size={14} /> 삭제

@@ -36,7 +36,7 @@ import {
   type StickerGeom,
 } from "./components/Stickers";
 import { StickerBar } from "./components/StickerBar";
-import { StickerMenu, reorderSticker } from "./components/StickerMenu";
+import { StickerMenu, reorderSticker, stackInfo } from "./components/StickerMenu";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { ConfirmDialog, type ConfirmRequest } from "./components/ConfirmDialog";
 import { Tutorial } from "./components/Tutorial";
@@ -364,10 +364,23 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screenW, winH, loaded]);
 
-  /** Settings → 창 크기 기본으로: this view's suggested size (and the timetable unfolded) */
+  /** Settings → 창 크기 기본으로: this view's suggested size (folded: stays folded, default list width) */
   function resetWindowSize() {
-    setPanel((p) => ({ ...p, listOnly: false, sizes: { ...p.sizes, [viewPref]: undefined } }));
     const [w, h] = DEFAULT_SIZE[viewPref];
+    if (panel.listOnly) {
+      // Folded: stay folded, at the default list width (unfolding later gives the default window)
+      const fw = Math.round((DEFAULT_PANEL.width + FOLD_PAD) * zoom);
+      setPanel((p) => ({
+        ...p,
+        [view === "day" ? "dayWidth" : "width"]: DEFAULT_PANEL.width,
+        foldWidth: fw,
+        wideWidth: w * zoom,
+        sizes: { ...p.sizes, [viewPref]: undefined },
+      }));
+      resizeWindow(fw, h * zoom);
+      return;
+    }
+    setPanel((p) => ({ ...p, listOnly: false, sizes: { ...p.sizes, [viewPref]: undefined } }));
     resizeWindow(w * zoom, h * zoom);
   }
 
@@ -390,7 +403,10 @@ export default function App() {
       newW = Math.max((panel.wideWidth ?? DEFAULT_SIZE.week[0] * zoom) + (resized ? oldW - panel.foldWidth! : 0), FULL_MIN_W * zoom);
       setPanel((p) => {
         const next = { ...p, listOnly: false };
-        if (resized && listNow >= PANEL_MIN) {
+        // The unfolded list takes the folded list's width, whichever view it unfolds in. Otherwise folding
+        // in one view and unfolding in the other (their widths differ) made the next fold narrower, and
+        // the folded layout's stickers sat off (7.22).
+        if (listNow >= PANEL_MIN) {
           if (view === "day") next.dayWidth = listNow;
           else next.width = listNow;
         }
@@ -1131,6 +1147,7 @@ export default function App() {
       {stickerMode && geom && (
         <StickerFrames
           stickers={shownStickers}
+          urls={stickerUrls}
           geom={geom}
           selectedId={stickerSel}
           onSelect={setStickerSel}
@@ -1143,6 +1160,7 @@ export default function App() {
         <StickerMenu
           x={stickerMenu.x}
           y={stickerMenu.y}
+          stack={stackInfo(stickers, stickerMenu.id)}
           onOrder={(op) => {
             stickerHist.set((list) => reorderSticker(list, stickerMenu.id, op));
             setStickerMenu(null);

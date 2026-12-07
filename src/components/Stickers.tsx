@@ -182,8 +182,8 @@ export interface Rect {
 const PEEK_FADE = 0.18;
 
 /** Alpha of each picture, shrunk to at most 96 px, for "is anything drawn here?" */
-const alphaCache = new Map<string, { w: number; h: number; a: Uint8ClampedArray } | "loading" | null>();
-function alphaMask(url: string) {
+const alphaCache = new Map<string, Mask | "loading" | null>();
+function alphaMask(url: string): Mask | null {
   const got = alphaCache.get(url);
   if (got !== undefined) return got === "loading" ? null : got;
   alphaCache.set(url, "loading");
@@ -208,37 +208,60 @@ function alphaMask(url: string) {
   return null;
 }
 
+type Mask = { w: number; h: number; a: Uint8ClampedArray };
+
+/** Alpha of the picture under a point (widget px): -1 when the point is outside the picture. */
+function alphaAt(b: Box, s: Sticker, m: Mask, x: number, y: number) {
+  const hw = b.w / 2;
+  const hh = (b.w * s.aspect) / 2;
+  const rad = (s.rot * Math.PI) / 180;
+  const dx = x - b.cx;
+  const dy = y - b.cy;
+  let lx = dx * Math.cos(rad) + dy * Math.sin(rad);
+  const ly = -dx * Math.sin(rad) + dy * Math.cos(rad);
+  if (s.flip) lx = -lx;
+  const u = (lx + hw) / (hw * 2);
+  const v = (ly + hh) / (hh * 2);
+  if (u < 0 || u >= 1 || v < 0 || v >= 1) return -1;
+  return m.a[Math.floor(v * m.h) * m.w + Math.floor(u * m.w)];
+}
+
 /** Does the sticker's drawn part cover any of the rect? */
 function covers(b: Box, s: Sticker, r: Rect, url?: string) {
   const hw = b.w / 2;
   const hh = (b.w * s.aspect) / 2;
   const rad = (s.rot * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
   // quick reject with the rotated box's bounds
-  const ex = Math.abs(hw * cos) + Math.abs(hh * sin);
-  const ey = Math.abs(hw * sin) + Math.abs(hh * cos);
+  const ex = Math.abs(hw * Math.cos(rad)) + Math.abs(hh * Math.sin(rad));
+  const ey = Math.abs(hw * Math.sin(rad)) + Math.abs(hh * Math.cos(rad));
   if (b.cx + ex < r.left || b.cx - ex > r.left + r.width || b.cy + ey < r.top || b.cy - ey > r.top + r.height) return false;
   const m = url ? alphaMask(url) : null;
   // not measured yet (StickerLayer starts measuring as soon as a sticker shows): leave it be
   if (!m) return false;
-  // sample the rect on a grid; map each point into the picture
+  // sample the rect on a grid
   const NX = 8;
   const NY = 4;
   for (let iy = 0; iy <= NY; iy++) {
     for (let ix = 0; ix <= NX; ix++) {
-      const dx = r.left + (r.width * ix) / NX - b.cx;
-      const dy = r.top + (r.height * iy) / NY - b.cy;
-      let lx = dx * cos + dy * sin;
-      const ly = -dx * sin + dy * cos;
-      if (s.flip) lx = -lx;
-      const u = (lx + hw) / (hw * 2);
-      const v = (ly + hh) / (hh * 2);
-      if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
-      if (m.a[Math.floor(v * m.h) * m.w + Math.floor(u * m.w)] > 40) return true;
+      if (alphaAt(b, s, m, r.left + (r.width * ix) / NX, r.top + (r.height * iy) / NY) > 40) return true;
     }
   }
   return false;
+}
+
+/** Inside the sticker's (rotated) box? */
+function inBox(b: Box, s: Sticker, x: number, y: number) {
+  const rad = (s.rot * Math.PI) / 180;
+  const dx = x - b.cx;
+  const dy = y - b.cy;
+  const lx = dx * Math.cos(rad) + dy * Math.sin(rad);
+  const ly = -dx * Math.sin(rad) + dy * Math.cos(rad);
+  return Math.abs(lx) <= b.w / 2 && Math.abs(ly) <= (b.w * s.aspect) / 2;
+}
+
+/** Drawing order: behind-blocks layer first, then the front one; array order within a layer. */
+export function drawOrder(stickers: Sticker[]) {
+  return [...stickers.filter((s) => s.layer === "back"), ...stickers.filter((s) => s.layer !== "back")];
 }
 
 interface LayerProps {
@@ -298,6 +321,7 @@ export function StickerLayer({ layer, stickers, urls, geom, peek }: LayerProps) 
 
 interface FramesProps {
   stickers: Sticker[];
+  urls: Record<string, string>;
   geom: StickerGeom;
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -316,10 +340,32 @@ type Gesture = "move" | "scale" | "rotate";
  * Drag = move, corner = resize, top knob = rotate (Shift snaps to 15°),
  * wheel = resize, Shift+wheel = rotate.
  */
-export function StickerFrames({ stickers, geom, selectedId, onSelect, onDraft, onCommit, onMenu }: FramesProps) {
+export function StickerFrames({ stickers, urls, geom, selectedId, onSelect, onDraft, onCommit, onMenu }: FramesProps) {
   const ref = useRef<HTMLDivElement>(null);
   const live = useRef<Sticker | null>(null);
   const wheelTimer = useRef<number | undefined>(undefined);
+  const ordered = drawOrder(stickers);
+
+  /**
+   * The sticker a click means. Frames are boxes, but pictures often have wide see-through margins:
+   * the topmost sticker actually drawn under the point wins, so one in a big picture's margin can
+   * still be picked. Only on bare margin does the box count (the selected one first).
+   */
+  function pick(e: React.MouseEvent, fallback: Sticker) {
+    const host = ref.current!.getBoundingClientRect();
+    const x = e.clientX - host.left;
+    const y = e.clientY - host.top;
+    const boxed: Sticker[] = [];
+    for (let i = ordered.length - 1; i >= 0; i--) {
+      const s = ordered[i];
+      const b = stickerBox(s, geom);
+      if (!b || scrolledAway(s, b, geom) || !inBox(b, s, x, y)) continue;
+      const m = urls[s.file] ? alphaMask(urls[s.file]) : null;
+      if (!m || alphaAt(b, s, m, x, y) > 40) return s;
+      boxed.push(s);
+    }
+    return boxed.find((s) => s.id === selectedId) ?? boxed[0] ?? fallback;
+  }
 
   function start(e: React.PointerEvent, s: Sticker, kind: Gesture) {
     if (e.button !== 0) return;
@@ -388,7 +434,7 @@ export function StickerFrames({ stickers, geom, selectedId, onSelect, onDraft, o
 
   return (
     <div ref={ref} className="sticker-frames">
-      {stickers.map((s) => {
+      {ordered.map((s) => {
         const b = stickerBox(s, geom);
         if (!b || scrolledAway(s, b, geom)) return null;
         return (
@@ -397,13 +443,14 @@ export function StickerFrames({ stickers, geom, selectedId, onSelect, onDraft, o
           className={`sticker-frame ${s.id === selectedId ? "is-selected" : ""}`}
           style={boxStyle(b, s)}
           data-sticker-frame
-          onPointerDown={(e) => start(e, s, "move")}
-          onWheel={(e) => wheel(e, s)}
+          onPointerDown={(e) => start(e, pick(e, s), "move")}
+          onWheel={(e) => wheel(e, pick(e, s))}
           onContextMenu={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            onSelect(s.id);
-            onMenu(s.id, e.clientX, e.clientY);
+            const t = pick(e, s);
+            onSelect(t.id);
+            onMenu(t.id, e.clientX, e.clientY);
           }}
         >
           {s.id === selectedId && (

@@ -60,6 +60,12 @@ export interface Palette {
   /** Text inside blocks (glass/paper; pop blocks use --bN-on) */
   blockText: string;
   blockSub: string;
+  /**
+   * Block colors for lines and check circles, pushed to 3:1 against what they sit on:
+   * list rows on the widget's backdrop, blocks on the block's own fill (7.22: a gray color vanished on a gray block)
+   */
+  listInk: [string, string, string, string];
+  blockInk: [string, string, string, string];
   /** Outline color for widget text when no color reads well enough on the backdrop; null = not needed */
   halo: string | null;
 }

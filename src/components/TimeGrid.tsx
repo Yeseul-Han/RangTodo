@@ -333,6 +333,8 @@ export function TimeGrid(props: Props) {
                         width: `calc(${100 / slot.cols}% - 4px)`,
                         ["--bc" as string]: `var(--b${b.color})`,
                         ["--bt" as string]: `var(--b${b.color}-on)`,
+                        ["--bk" as string]: `var(--b${b.color}-k)`,
+                        ["--bk-on" as string]: `var(--b${b.color}-k-on)`,
                       }}
                       title={`${b.title || "새 할일"} · ${formatRange(b.start, b.end)}`}
                     >
