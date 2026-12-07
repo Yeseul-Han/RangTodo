@@ -3,10 +3,23 @@ import { Download, ImagePlus, Save, Search, Trash2, X } from "lucide-react";
 import type { ThemeSlot, ThemeSpec } from "../types";
 import { BG_PRESETS, averageColor, presetImageUrl, useImageUrl, isPresetImage } from "../lib/backgrounds";
 import { saveStickerFile, stickerExt } from "../lib/storage";
-import { DEFAULT_VEIL, PRESETS, ROUND_RADIUS, STYLES, STYLE_PRESETS, isRounded, opacityOf, presetSpec, resolvePalette } from "../themes";
+import {
+  DEFAULT_VEIL,
+  FONT_SCALE,
+  MAX_RADIUS,
+  PRESETS,
+  STYLES,
+  STYLE_PRESETS,
+  fontScaleOf,
+  opacityOf,
+  presetSpec,
+  radiusOf,
+  resolvePalette,
+} from "../themes";
 import { listFonts, type FontOption } from "../lib/fonts";
 import { luminance } from "../lib/color";
 import type { AskConfirm } from "./ConfirmDialog";
+import { RenameableName, Toast, useToast } from "./Toast";
 
 interface Props {
   spec: ThemeSpec;
@@ -19,6 +32,7 @@ interface Props {
   onOverwrite: (id: string, withStickers: boolean) => void;
   onLoad: (id: string) => void;
   onDelete: (id: string) => void;
+  onRename: (id: string, name: string) => void;
   onClose: () => void;
   ask: AskConfirm;
 }
@@ -53,6 +67,7 @@ const lookOf = (s: ThemeSpec) => ({
   idle: s.idle,
   radius: s.radius,
   font: s.font,
+  fontScale: s.fontScale,
   image: s.image,
   imageVeil: s.imageVeil,
 });
@@ -74,12 +89,14 @@ function usePresetThumbs() {
   return urls;
 }
 
-/** Saved looks first, then style, palette presets, custom colors (pickers, Colorhunt link, HEX), text/background, font. */
+/** Style, palette presets, custom colors, text/background/corners, picture, font; saved looks last. */
 export function ThemePanel(props: Props) {
-  const { spec, slots, onChange, onSaveNew, onOverwrite, onLoad, onDelete, onClose, ask, stickerCounts } = props;
+  const { spec, slots, onChange, onSaveNew, onOverwrite, onLoad, onDelete, onRename, onClose, ask, stickerCounts } = props;
   const stickerCount = stickerCounts.week + stickerCounts.day;
   const [withStickers, setWithStickers] = useState(true);
   const [fontQuery, setFontQuery] = useState("");
+  /** Font field focused: suggestions show under it */
+  const [fontOpen, setFontOpen] = useState(false);
   const [fonts, setFonts] = useState<FontOption[]>([]);
   const [allSlots, setAllSlots] = useState(false);
   const thumbs = usePresetThumbs();
@@ -134,7 +151,8 @@ export function ThemePanel(props: Props) {
   }
   const palette = resolvePalette(spec);
   const presetBg = PRESETS.find((p) => p.id === spec.presetId)?.bg;
-  const rounded = isRounded(spec);
+  const radius = radiusOf(spec);
+  const fontScale = fontScaleOf(spec);
   const opacity = opacityOf(spec);
   const recent = useMemo(() => [...slots].sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0)), [slots]);
   const full = slots.length >= MAX_THEME_SLOTS;
@@ -149,7 +167,8 @@ export function ThemePanel(props: Props) {
 
   const fontMatches = useMemo(() => {
     const q = fontQuery.trim().toLowerCase();
-    if (!q) return [];
+    // Nothing typed yet: a few suggestions (recommended fonts come first in the list)
+    if (!q) return fonts.slice(0, 8);
     return fonts.filter((f) => f.family.toLowerCase().includes(q) || f.label.toLowerCase().includes(q)).slice(0, 40);
   }, [fonts, fontQuery]);
   const fontLabel = spec.font ? (fonts.find((f) => f.family === spec.font)?.label ?? spec.font) : "기본";
@@ -157,7 +176,7 @@ export function ThemePanel(props: Props) {
   const allSlotsRef = useRef(false);
   allSlotsRef.current = allSlots;
   const [name, setName] = useState("");
-  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
+  const { msg: toast, show: setNotice } = useToast();
 
   useEffect(() => {
     const close = (e: Event) => {
@@ -176,6 +195,12 @@ export function ThemePanel(props: Props) {
       window.removeEventListener("keydown", esc);
     };
   }, [onClose]);
+
+  function pickFont(family: string) {
+    onChange({ ...spec, font: family });
+    setFontQuery("");
+    setFontOpen(false);
+  }
 
   function setColor(i: number, hex: string) {
     const colors = [...spec.colors] as ThemeSpec["colors"];
@@ -215,7 +240,6 @@ export function ThemePanel(props: Props) {
         danger: true,
         onConfirm: () => {
           onDelete(id);
-          setNotice(null);
         },
       });
     }
@@ -225,7 +249,7 @@ export function ThemePanel(props: Props) {
     <div key={s.id} className="slot">
       <Stripe colors={s.spec.colors} />
       <div className="slot-info">
-        <div className="slot-name">{s.name}</div>
+        <RenameableName name={s.name} onRename={(n) => onRename(s.id, n)} />
         <div className="slot-meta">
           {styleName(s.spec.style)}
           {s.stickers?.length ? ` · 스티커 ${s.stickers.length}개` : ""}
@@ -248,41 +272,6 @@ export function ThemePanel(props: Props) {
       <div className="panel-title">테마</div>
 
       <div className="theme-section">
-        <div className="section-head">
-          <span className="section-label">내 테마</span>
-          {slots.length > SLOTS_SHOWN && (
-            <button className="link-btn" onClick={() => setAllSlots(true)}>
-              전체 {slots.length}개
-            </button>
-          )}
-        </div>
-        {slots.length === 0 && <div className="panel-empty">저장된 테마가 없어요.</div>}
-        <div className="slot-list">{recent.slice(0, SLOTS_SHOWN).map(slotRow)}</div>
-        <div className="row">
-          <input
-            className="field"
-            placeholder={full ? `${MAX_THEME_SLOTS}개까지 저장돼요` : "새 이름 (예: 시험기간)"}
-            value={name}
-            disabled={full}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && saveNew()}
-          />
-          <button className="btn btn-primary" onClick={saveNew} disabled={full}>
-            지금 테마 저장
-          </button>
-        </div>
-        <label className={`checkbox ${stickerCount ? "" : "is-disabled"}`}>
-          <input
-            type="checkbox"
-            checked={withStickers && stickerCount > 0}
-            disabled={stickerCount === 0}
-            onChange={(e) => setWithStickers(e.target.checked)}
-          />
-          스티커도 함께 저장 {stickerCount > 0 ? `(${stickerLabel(stickerCounts)})` : "(스티커 없음)"}
-        </label>
-      </div>
-
-      <div className="theme-section">
         <div className="section-label">스타일</div>
         <div className="row">
           {STYLES.map((s) => (
@@ -292,7 +281,8 @@ export function ThemePanel(props: Props) {
               data-tip={s.tip}
               // Each style starts from its own default palette, corners and opacity; the font stays.
               onClick={() =>
-                s.id !== spec.style && onChange({ ...presetSpec(STYLE_PRESETS[s.id][0], s.id), font: spec.font, ...imageLook(spec) })
+                s.id !== spec.style &&
+                onChange({ ...presetSpec(STYLE_PRESETS[s.id][0], s.id), font: spec.font, fontScale: spec.fontScale, ...imageLook(spec) })
               }
             >
               {s.name}
@@ -310,7 +300,14 @@ export function ThemePanel(props: Props) {
               className={`preset ${spec.presetId === p.id ? "is-on" : ""}`}
               title={p.colors.join(" ")}
               onClick={() =>
-                onChange({ ...presetSpec(p, spec.style), idle: spec.idle, radius: spec.radius, font: spec.font, ...imageLook(spec) })
+                onChange({
+                  ...presetSpec(p, spec.style),
+                  idle: spec.idle,
+                  radius: spec.radius,
+                  font: spec.font,
+                  fontScale: spec.fontScale,
+                  ...imageLook(spec),
+                })
               }
             >
               <Stripe colors={p.colors} />
@@ -361,15 +358,17 @@ export function ThemePanel(props: Props) {
           />
           <span className="slider-val">{Math.round(opacity * 100)}%</span>
         </label>
-        <div className="row">
-          <span className="row-label">모서리</span>
-          <button className={`toggle ${rounded ? "" : "is-on"}`} onClick={() => onChange({ ...spec, radius: 0 })}>
-            네모
-          </button>
-          <button className={`toggle ${rounded ? "is-on" : ""}`} onClick={() => onChange({ ...spec, radius: ROUND_RADIUS[spec.style] })}>
-            둥글게
-          </button>
-        </div>
+        <label className="slider-row">
+          <span>모서리</span>
+          <input
+            type="range"
+            min={0}
+            max={MAX_RADIUS}
+            value={radius}
+            onChange={(e) => onChange({ ...spec, radius: Number(e.target.value) })}
+          />
+          <span className="slider-val">{radius === 0 ? "네모" : `${radius}px`}</span>
+        </label>
       </div>
 
       <div className="theme-section">
@@ -443,17 +442,25 @@ export function ThemePanel(props: Props) {
             className="field"
             placeholder={fonts.length ? `글꼴 검색 (${fonts.length}개)` : "글꼴 검색"}
             value={fontQuery}
+            onFocus={() => setFontOpen(true)}
+            onBlur={() => setFontOpen(false)}
             onChange={(e) => setFontQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && fontMatches[0]) {
-                onChange({ ...spec, font: fontMatches[0].family });
+                pickFont(fontMatches[0].family);
+                (e.target as HTMLInputElement).blur();
+              } else if (e.key === "Escape" && (fontOpen || fontQuery)) {
+                e.stopPropagation();
                 setFontQuery("");
+                (e.target as HTMLInputElement).blur();
               }
             }}
           />
         </div>
-        {fontQuery.trim() ? (
-          <div className="font-list">
+        {(fontOpen || fontQuery.trim()) && (
+          // Keep the field focused while choosing (pointerdown would blur it first)
+          <div className="font-list font-drop" onPointerDown={(e) => e.preventDefault()}>
+            {!fontQuery.trim() && <div className="font-drop-head">추천 글꼴 · 이름을 쳐서 찾기</div>}
             {fontMatches.length === 0 && <div className="panel-empty">찾는 글꼴이 없어요.</div>}
             {fontMatches.map((f) => (
               <button
@@ -461,31 +468,68 @@ export function ThemePanel(props: Props) {
                 className={`font-item ${spec.font === f.family ? "is-on" : ""}`}
                 style={{ fontFamily: `"${f.family}"` }}
                 onClick={() => {
-                  onChange({ ...spec, font: f.family });
-                  setFontQuery("");
+                  pickFont(f.family);
+                  (document.activeElement as HTMLElement | null)?.blur();
                 }}
               >
                 {f.label}
               </button>
             ))}
           </div>
-        ) : (
-          <div className="font-chips">
-            {fonts.slice(0, 8).map((f) => (
-              <button
-                key={f.family}
-                className={`toggle ${spec.font === f.family ? "is-on" : ""}`}
-                style={{ fontFamily: `"${f.family}"` }}
-                onClick={() => onChange({ ...spec, font: f.family })}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
         )}
+        <label className="slider-row">
+          <span>글자 크기</span>
+          <input
+            type="range"
+            min={Math.round(FONT_SCALE.min * 100)}
+            max={Math.round(FONT_SCALE.max * 100)}
+            step={5}
+            value={Math.round(fontScale * 100)}
+            onChange={(e) => {
+              const v = Number(e.target.value) / 100;
+              onChange({ ...spec, fontScale: v === 1 ? undefined : v });
+            }}
+          />
+          <span className="slider-val">{Math.round(fontScale * 100)}%</span>
+        </label>
       </div>
 
-      {notice && <div className={notice.error ? "error" : "panel-notice"}>{notice.text}</div>}
+      <div className="theme-section">
+        <div className="section-head">
+          <span className="section-label">내 테마</span>
+          {slots.length > SLOTS_SHOWN && (
+            <button className="link-btn" onClick={() => setAllSlots(true)}>
+              전체 {slots.length}개
+            </button>
+          )}
+        </div>
+        {slots.length === 0 && <div className="panel-empty">저장된 테마가 없어요.</div>}
+        <div className="slot-list">{recent.slice(0, SLOTS_SHOWN).map(slotRow)}</div>
+        <div className="row">
+          <input
+            className="field"
+            placeholder={full ? `${MAX_THEME_SLOTS}개까지 저장돼요` : "새 이름 (예: 시험기간)"}
+            value={name}
+            disabled={full}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && saveNew()}
+          />
+          <button className="btn btn-primary" onClick={saveNew} disabled={full}>
+            지금 테마 저장
+          </button>
+        </div>
+        <label className={`checkbox ${stickerCount ? "" : "is-disabled"}`}>
+          <input
+            type="checkbox"
+            checked={withStickers && stickerCount > 0}
+            disabled={stickerCount === 0}
+            onChange={(e) => setWithStickers(e.target.checked)}
+          />
+          스티커도 함께 저장 {stickerCount > 0 ? `(${stickerLabel(stickerCounts)})` : "(스티커 없음)"}
+        </label>
+      </div>
+
+      <Toast msg={toast} />
 
       {allSlots && (
         <div className="overlay overlay-fixed" onPointerDown={() => setAllSlots(false)}>

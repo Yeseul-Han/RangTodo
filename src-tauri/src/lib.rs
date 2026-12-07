@@ -166,6 +166,137 @@ fn list_fonts() -> Vec<String> {
     names.into_iter().collect()
 }
 
+/// Windows screen and window-frame calls (GDI, DWM), declared directly to avoid a big dependency.
+#[cfg(windows)]
+mod screen {
+    use core::ffi::c_void;
+    type H = *mut c_void;
+
+    #[repr(C)]
+    struct BitmapInfo {
+        size: u32,
+        width: i32,
+        height: i32,
+        planes: u16,
+        bit_count: u16,
+        compression: u32,
+        size_image: u32,
+        x_ppm: i32,
+        y_ppm: i32,
+        clr_used: u32,
+        clr_important: u32,
+        colors: [u32; 4],
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetDC(hwnd: H) -> H;
+        fn ReleaseDC(hwnd: H, dc: H) -> i32;
+    }
+    #[link(name = "gdi32")]
+    unsafe extern "system" {
+        fn CreateCompatibleDC(dc: H) -> H;
+        fn CreateCompatibleBitmap(dc: H, w: i32, h: i32) -> H;
+        fn SelectObject(dc: H, obj: H) -> H;
+        fn SetStretchBltMode(dc: H, mode: i32) -> i32;
+        fn SetBrushOrgEx(dc: H, x: i32, y: i32, old: *mut c_void) -> i32;
+        fn StretchBlt(dst: H, x: i32, y: i32, w: i32, h: i32, src: H, sx: i32, sy: i32, sw: i32, sh: i32, rop: u32) -> i32;
+        fn GetDIBits(dc: H, bmp: H, start: u32, lines: u32, bits: *mut c_void, info: *mut BitmapInfo, usage: u32) -> i32;
+        fn DeleteObject(obj: H) -> i32;
+        fn DeleteDC(dc: H) -> i32;
+    }
+    #[link(name = "dwmapi")]
+    unsafe extern "system" {
+        fn DwmSetWindowAttribute(hwnd: H, attr: u32, value: *const c_void, size: u32) -> i32;
+    }
+
+    /// Windows 11 rounds every window's corners and draws a thin frame line. The widget draws its own
+    /// corners (theme 모서리 slider), so turn both off; on Windows 10 the calls just fail.
+    pub fn square_corners(hwnd: H) {
+        const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+        const DWMWA_BORDER_COLOR: u32 = 34;
+        let no_round: u32 = 1; // DWMWCP_DONOTROUND
+        let no_border: u32 = 0xFFFF_FFFE; // DWMWA_COLOR_NONE
+        unsafe {
+            DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &no_round as *const u32 as *const c_void, 4);
+            DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &no_border as *const u32 as *const c_void, 4);
+        }
+    }
+
+    /// The screen inside a rectangle (physical px), shrunk to w×h by averaging. RGB rows, top to bottom.
+    pub fn sample(x: i32, y: i32, sw: i32, sh: i32, w: i32, h: i32) -> Option<Vec<u8>> {
+        unsafe {
+            let screen = GetDC(std::ptr::null_mut());
+            if screen.is_null() {
+                return None;
+            }
+            let mem = CreateCompatibleDC(screen);
+            let bmp = CreateCompatibleBitmap(screen, w, h);
+            let old = SelectObject(mem, bmp);
+            SetStretchBltMode(mem, 4); // HALFTONE: average the pixels instead of picking some
+            SetBrushOrgEx(mem, 0, 0, std::ptr::null_mut());
+            // SRCCOPY | CAPTUREBLT (include layered windows)
+            let ok = StretchBlt(mem, 0, 0, w, h, screen, x, y, sw, sh, 0x00CC_0020 | 0x4000_0000);
+            SelectObject(mem, old); // GetDIBits wants the bitmap out of the DC
+            let mut info = BitmapInfo {
+                size: 40,
+                width: w,
+                height: -h, // top-down rows
+                planes: 1,
+                bit_count: 32,
+                compression: 0,
+                size_image: 0,
+                x_ppm: 0,
+                y_ppm: 0,
+                clr_used: 0,
+                clr_important: 0,
+                colors: [0; 4],
+            };
+            let mut buf = vec![0u8; (w * h * 4) as usize];
+            let lines = if ok != 0 {
+                GetDIBits(screen, bmp, 0, h as u32, buf.as_mut_ptr() as *mut c_void, &mut info, 0)
+            } else {
+                0
+            };
+            DeleteObject(bmp);
+            DeleteDC(mem);
+            ReleaseDC(std::ptr::null_mut(), screen);
+            if lines == 0 {
+                return None;
+            }
+            Some(buf.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect())
+        }
+    }
+}
+
+/// What is on screen where the widget is (desktop or windows behind it, plus the widget's own see-through
+/// sheet), shrunk to 48×30: [w, h, r, g, b, …]. The page averages it to pick a readable text color.
+/// Nothing is stored; empty while the window is hidden.
+#[tauri::command]
+fn sample_behind(window: tauri::WebviewWindow) -> Result<Response, String> {
+    #[cfg(windows)]
+    {
+        const W: i32 = 48;
+        const H: i32 = 30;
+        if !window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(true) {
+            return Ok(Response::new(Vec::<u8>::new()));
+        }
+        let pos = window.outer_position().map_err(|e| e.to_string())?;
+        let size = window.outer_size().map_err(|e| e.to_string())?;
+        let Some(rgb) = screen::sample(pos.x, pos.y, size.width as i32, size.height as i32, W, H) else {
+            return Ok(Response::new(Vec::<u8>::new()));
+        };
+        let mut out = vec![W as u8, H as u8];
+        out.extend(rgb);
+        Ok(Response::new(out))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        Ok(Response::new(Vec::<u8>::new()))
+    }
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -249,9 +380,15 @@ pub fn run() {
         .setup(|app| {
             build_tray(app)?;
             save_window_on_change(app);
+            #[cfg(windows)]
+            if let Some(w) = app.get_webview_window("main") {
+                if let Ok(hwnd) = w.hwnd() {
+                    screen::square_corners(hwnd.0 as _);
+                }
+            }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_state, save_state, save_sticker, read_sticker, prune_stickers, list_fonts])
+        .invoke_handler(tauri::generate_handler![load_state, save_state, save_sticker, read_sticker, prune_stickers, list_fonts, sample_behind])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

@@ -1,4 +1,5 @@
 import type { Task } from "./types";
+import type { RoutineSlot } from "./lib/storage";
 
 /** First-run content: a few routines on the grid and a couple of unplanned to-dos. */
 export const SAMPLE_TASKS: Task[] = [
@@ -10,3 +11,8 @@ export const SAMPLE_TASKS: Task[] = [
   { id: "s6", title: "빨래하기", color: 0, repeat: false },
   { id: "s7", title: "책 반납", color: 0, repeat: false },
 ];
+
+/** First-run entry in the routine box: the sample routines, to change into your own. */
+export function exampleRoutineSlot(): RoutineSlot {
+  return { id: crypto.randomUUID(), name: "기본 예시", tasks: SAMPLE_TASKS.filter((t) => t.repeat), savedAt: Date.now() };
+}

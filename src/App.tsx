@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow, LogicalSize, PhysicalPosition } from "@tauri-apps/api/window";
+import { invoke } from "@tauri-apps/api/core";
 import {
   Archive,
   CalendarDays,
@@ -15,7 +16,8 @@ import {
   Sticker as StickerIcon,
   X,
 } from "lucide-react";
-import { DEFAULT_THEME, applyTheme, opacityOf } from "./themes";
+import { DEFAULT_THEME, applyTheme, opacityOf, type Under } from "./themes";
+import { luminance, rgbToHex } from "./lib/color";
 import { SAMPLE_TASKS } from "./sampleData";
 import { TimeGrid, type Column, type GridApi } from "./components/TimeGrid";
 import { PANEL_MIN, TaskPanel } from "./components/TaskPanel";
@@ -28,6 +30,7 @@ import {
   StickerLayer,
   legacySticker,
   placeBox,
+  stickerToPx,
   seedStickerUrl,
   useStickerUrls,
   type StickerGeom,
@@ -51,6 +54,7 @@ import {
 } from "./lib/storage";
 import * as T from "./lib/tasks";
 import { DAY_NAMES, clamp, mondayOf, setClock12 } from "./lib/time";
+import { exampleRoutineSlot } from "./sampleData";
 import { BG_PRESETS, averageColor, isPresetImage, useImageUrl } from "./lib/backgrounds";
 import type { Block, DayIndex, GridSettings, Sticker, Task, ThemeSlot, ThemeSpec } from "./types";
 import "./App.css";
@@ -77,19 +81,65 @@ const FULL_MIN_W = GRID_MIN.week + PANEL_MIN + CONTENT_PAD + 10;
 /** Below this background opacity, text gets a soft halo so it stays readable on the desktop */
 const SHEER_BELOW = 0.75;
 
-/** Old (v6) stickers → week stickers in area terms, plus a copy for the day view to start from. */
-function upgradeStickers(list: Sticker[], g: StickerGeom): Sticker[] {
+/**
+ * Old stickers → px on today's layout: v6 ones (widget fractions) become week stickers plus a copy for the
+ * day view; area fractions (before 7.13) of the view on screen become px. Returns the same list if nothing changed.
+ */
+function upgradeStickers(list: Sticker[], g: StickerGeom, view: ViewMode): Sticker[] {
+  let changed = false;
   const out: Sticker[] = [];
   for (const s of list) {
-    if (s.area) {
-      out.push(s);
-      continue;
-    }
-    const week = legacySticker(s, g);
-    out.push(week, { ...week, id: crypto.randomUUID(), view: "day" });
+    if (!s.area) {
+      const week = legacySticker(s, g);
+      out.push(week, { ...week, id: crypto.randomUUID(), view: "day" });
+      changed = true;
+    } else if (s.unit !== "px" && (s.view ?? "week") === view) {
+      const px = stickerToPx(s, g);
+      out.push(px ?? s);
+      if (px) changed = true;
+    } else out.push(s);
   }
-  return out;
+  return changed ? out : list;
 }
+
+/** Desktop sampling (see sample_behind in lib.rs): what the see-through widget really sits on. */
+const SAMPLE_MS = 2000;
+/** Parts of the widget that are not see-through: their pixels say nothing about the desktop */
+const SOLID_PARTS = ".block, .panel, .dialog, .menu, .overlay, .tour, .toast, .sticker, .drag-chip, .widget-bg";
+
+/** Average the sampled screen pixels, skipping the cells under the widget's solid parts. */
+function readUnder(bytes: Uint8Array): Under | null {
+  const w = bytes[0];
+  const h = bytes[1];
+  if (!w || !h || bytes.length < 2 + w * h * 3) return null;
+  const cw = window.innerWidth / w;
+  const ch = window.innerHeight / h;
+  const solid = [...document.querySelectorAll(SOLID_PARTS)].map((el) => el.getBoundingClientRect());
+  let r = 0, g = 0, b = 0, n = 0;
+  const lums: number[] = [];
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const x0 = i * cw, y0 = j * ch;
+      if (solid.some((q) => q.left < x0 + cw && q.right > x0 && q.top < y0 + ch && q.bottom > y0)) continue;
+      const k = 2 + (j * w + i) * 3;
+      r += bytes[k];
+      g += bytes[k + 1];
+      b += bytes[k + 2];
+      lums.push(luminance(rgbToHex([bytes[k], bytes[k + 1], bytes[k + 2]])));
+      n++;
+    }
+  }
+  if (n < 12) return null;
+  lums.sort((x, y) => x - y);
+  const lo = lums[Math.floor(n * 0.1)];
+  const hi = lums[Math.floor(n * 0.9)];
+  // Patchy: light and dark parts far apart (contrast over 4 between them)
+  return { tone: rgbToHex([Math.round(r / n), Math.round(g / n), Math.round(b / n)]), busy: (hi + 0.05) / (lo + 0.05) > 4 };
+}
+
+/** Small changes (a few changed pixels, our own text) don't count, so text doesn't flicker */
+const sameUnder = (a: Under | undefined, b: Under) =>
+  !!a && a.busy === b.busy && Math.abs(luminance(a.tone) - luminance(b.tone)) < 0.04;
 
 /** Natural size of an image blob, for the sticker's aspect ratio. */
 function imageSize(url: string): Promise<{ w: number; h: number }> {
@@ -272,6 +322,8 @@ export default function App() {
     loadState().then((s) => {
       history.reset(Array.isArray(s?.tasks) ? s.tasks : SAMPLE_TASKS);
       if (Array.isArray(s?.slots)) setSlots(s.slots);
+      // First run: the routine box starts with an example to change into your own
+      else if (!s) setSlots([exampleRoutineSlot()]);
       const g = s?.grid ? { ...DEFAULT_GRID, ...s.grid } : DEFAULT_GRID;
       setGrid(g);
       const t = gridToday(g);
@@ -307,7 +359,7 @@ export default function App() {
   useEffect(() => {
     if (!loaded) return;
     const t = setTimeout(
-      () => saveState({ version: 7, tasks, slots, grid, theme, themeSlots, stickers, tutorialSeen, locked, pinned, view: viewPref, panel }),
+      () => saveState({ version: 8, tasks, slots, grid, theme, themeSlots, stickers, tutorialSeen, locked, pinned, view: viewPref, panel }),
       SAVE_DELAY_MS,
     );
     return () => clearTimeout(t);
@@ -315,9 +367,38 @@ export default function App() {
 
   // ---------- theme ----------
 
+  // A see-through widget's text follows what is really behind it (desktop or other windows):
+  // the screen under the window is sampled every few seconds, on this computer only, and nothing is kept.
+  const [under, setUnder] = useState<Under | undefined>(undefined);
+  const sampleOn = !theme.image && !theme.textColor && opacityOf(theme) < 0.9;
   useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
+    if (!sampleOn) {
+      setUnder(undefined);
+      return;
+    }
+    let alive = true;
+    const run = async () => {
+      if (document.hidden) return;
+      try {
+        const buf = await invoke<ArrayBuffer>("sample_behind");
+        if (!alive || !(buf instanceof ArrayBuffer) || buf.byteLength === 0) return;
+        const next = readUnder(new Uint8Array(buf));
+        if (next) setUnder((cur) => (sameUnder(cur, next) ? cur : next));
+      } catch {
+        // not inside the app (browser preview) or not on Windows
+      }
+    };
+    run();
+    const t = setInterval(run, SAMPLE_MS);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [sampleOn]);
+
+  useEffect(() => {
+    applyTheme(theme, sampleOn ? under : undefined);
+  }, [theme, under, sampleOn]);
 
   // ---------- focus: opaque and in front while in use, see-through on the desktop otherwise ----------
 
@@ -520,11 +601,13 @@ export default function App() {
     return () => ro.disconnect();
   });
 
-  // Old stickers (widget fractions) are converted once the layout is known.
+  // Old stickers (fractions) are converted to px once the layout of their view is known.
   useEffect(() => {
-    if (geom && stickers.some((x) => !x.area)) stickerHist.reset(upgradeStickers(stickers, geom));
+    if (!geom || stickersHidden) return;
+    const next = upgradeStickers(stickers, geom, view);
+    if (next !== stickers) stickerHist.reset(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [geom, stickers]);
+  }, [geom, stickers, view]);
 
   // Week and day views each have their own sticker layout.
   /** Too small a window: stickers would only crowd it, so they hide until it grows */
@@ -938,6 +1021,20 @@ export default function App() {
             setToday(gridToday(g));
           }}
           onAutostart={toggleAutostart}
+          taskCount={tasks.length}
+          onClearTasks={() =>
+            setConfirmReq({
+              title: "할일을 정말 전부 지우시겠어요?",
+              message: `매주 반복 할일까지 ${tasks.length}개가 모두 지워져요. 루틴 보관함과 테마는 그대로예요. Ctrl+Z로 되돌릴 수 있어요.`,
+              confirmLabel: "전부 지우기",
+              danger: true,
+              onConfirm: () => {
+                history.set([]);
+                setSelectedId(null);
+                setOpenPanel(null);
+              },
+            })
+          }
           onTutorial={() => {
             setOpenPanel(null);
             setTutorialOpen(true);
@@ -953,6 +1050,7 @@ export default function App() {
           onOverwrite={overwriteSlot}
           onLoad={loadSlot}
           onDelete={(id) => setSlots((list) => list.filter((x) => x.id !== id))}
+          onRename={(id, name) => setSlots((list) => list.map((x) => (x.id === id ? { ...x, name } : x)))}
           ask={setConfirmReq}
           onClose={closePanel}
         />
@@ -983,11 +1081,12 @@ export default function App() {
             if (!slot) return;
             setTheme(slot.spec);
             if (slot.stickers) {
-              stickerHist.set(geom ? upgradeStickers(slot.stickers, geom) : slot.stickers);
+              stickerHist.set(geom ? upgradeStickers(slot.stickers, geom, view) : slot.stickers);
               setStickerSel(null);
             }
           }}
           onDelete={(id) => setThemeSlots((list) => list.filter((x) => x.id !== id))}
+          onRename={(id, name) => setThemeSlots((list) => list.map((x) => (x.id === id ? { ...x, name } : x)))}
           onClose={closePanel}
         />
       )}

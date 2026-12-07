@@ -336,22 +336,24 @@ export function TimeGrid(props: Props) {
                       }}
                       title={`${b.title || "새 할일"} · ${formatRange(b.start, b.end)}`}
                     >
-                      {/* shown only when the block is too narrow for text (CSS container query) */}
-                      <span className="block-fill" />
                       <div className="block-title">{b.title || "새 할일"}</div>
                       <div className="block-time">
                         {formatRange(b.start, b.end)}
                       </div>
                       {showMemo && b.memo && <div className="block-memo">{b.memo}</div>}
-                      {!b.isGhost && (
-                        <button
-                          className={`check ${b.done ? "is-on" : ""}`}
-                          data-check={b.id}
-                          aria-label={b.done ? "완료 취소" : "완료"}
-                        >
-                          <Check size={10} strokeWidth={3.5} />
-                        </button>
-                      )}
+                      {/* Too narrow for text (CSS container query): first letter + check, centered */}
+                      <span className="block-fill">
+                        <span className="block-initial">{[...(b.title || "새")][0]}</span>
+                        {!b.isGhost && (
+                          <button
+                            className={`check ${b.done ? "is-on" : ""}`}
+                            data-check={b.id}
+                            aria-label={b.done ? "완료 취소" : "완료"}
+                          >
+                            <Check size={10} strokeWidth={3.5} />
+                          </button>
+                        )}
+                      </span>
                       {!locked && !b.isGhost && (
                         <>
                           <div className="handle handle-top" data-handle="top" />

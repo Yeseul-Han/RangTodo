@@ -90,7 +90,7 @@ const TEXT_CONTRAST: Record<ThemeStyle, { text: number; sub: number }> = {
  * - blocks: the four colors; ones too close to the surface are pushed a little
  * Hand-tuned preset text/accent only apply on the derived background.
  */
-export function resolvePalette(spec: ThemeSpec): Palette {
+export function resolvePalette(spec: ThemeSpec, under?: Under): Palette {
   const cols = spec.colors;
   const byLum = [...cols].sort((a, b) => luminance(a) - luminance(b));
   const lightest = byLum[3];
@@ -105,7 +105,8 @@ export function resolvePalette(spec: ThemeSpec): Palette {
 
   // What the widget's own text actually sits on: the sheet color, or a photo seen through the sheet-color veil.
   const veil = spec.imageVeil ?? DEFAULT_VEIL;
-  const backdrop = spec.image && spec.imageTone ? mix(surface, spec.imageTone, veil) : surface;
+  // With a see-through sheet and no picture, `under` is what is really on screen behind the widget (measured).
+  const backdrop = spec.image && spec.imageTone ? mix(surface, spec.imageTone, veil) : (under?.tone ?? surface);
 
   /** Readable text for a background: the palette's darkest (or lightest) color pushed to the style's contrast */
   const autoText = (bg: string) => {
@@ -150,7 +151,9 @@ export function resolvePalette(spec: ThemeSpec): Palette {
   // A mid-tone backdrop (e.g. a gray-ish photo) caps contrast near 4.6 for any color:
   // then the widget text gets an outline in the opposite tone.
   // (A color the user picked only gets one when it really doesn't read, below 4.5.)
-  const halo = contrast(text, backdrop) < (spec.textColor ? 4.5 : 7) ? (isDark(text) ? WHITE : INK) : null;
+  // A busy desktop behind (light and dark patches) also gets the outline: one color can't read on both.
+  const halo =
+    contrast(text, backdrop) < (spec.textColor ? 4.5 : 7) || (under?.busy && !spec.image) ? (isDark(text) ? WHITE : INK) : null;
 
   return { text, sub, accent, surface, blocks, onAccent, backdrop, popText, popSub, blockText, blockSub, halo };
 }
@@ -161,11 +164,21 @@ export const DEFAULT_IDLE: Record<ThemeStyle, number> = { glass: 0, paper: 1, po
 export const opacityOf = (spec: ThemeSpec) => spec.idle ?? DEFAULT_IDLE[spec.style];
 /** Sheet color over a background picture, so text stays readable */
 export const DEFAULT_VEIL = 0.3;
-/** Corner radius when "rounded" is on. Glass defaults to sharp corners, the others to rounded. */
-export const ROUND_RADIUS: Record<ThemeStyle, number> = { glass: 12, paper: 14, pop: 12 };
-const DEFAULT_ROUND: Record<ThemeStyle, boolean> = { glass: false, paper: true, pop: true };
-/** Old themes stored a radius in px (slider); anything above 0 counts as rounded. */
-export const isRounded = (spec: ThemeSpec) => (spec.radius === undefined ? DEFAULT_ROUND[spec.style] : spec.radius > 0);
+/** Default corner radius (px) per style. Glass defaults to square corners. */
+export const DEFAULT_RADIUS: Record<ThemeStyle, number> = { glass: 0, paper: 14, pop: 12 };
+/** Largest corner radius on the slider */
+export const MAX_RADIUS = 24;
+/** Corner radius in px (the slider's value) */
+export const radiusOf = (spec: ThemeSpec) => spec.radius ?? DEFAULT_RADIUS[spec.style];
+/** Text size range (1 = normal) */
+export const FONT_SCALE = { min: 0.85, max: 1.5 };
+export const fontScaleOf = (spec: ThemeSpec) => spec.fontScale ?? 1;
+
+/** What is measured behind a see-through widget (App samples the screen): average color, and whether it is patchy */
+export interface Under {
+  tone: string;
+  busy: boolean;
+}
 
 const BASE_FONT = '"Pretendard", "Segoe UI Variable", "Segoe UI", "Malgun Gothic", sans-serif';
 
@@ -176,9 +189,9 @@ function score(hex: string) {
 }
 
 /** Push a theme into CSS variables on <html>. Styles live in App.css keyed by data-style. */
-export function applyTheme(spec: ThemeSpec) {
+export function applyTheme(spec: ThemeSpec, under?: Under) {
   const root = document.documentElement;
-  const p = resolvePalette(spec);
+  const p = resolvePalette(spec, under);
   const set = (k: string, v: string) => root.style.setProperty(k, v);
   root.dataset.style = spec.style;
   root.dataset.dark = isDark(p.surface) ? "1" : "0";
@@ -187,7 +200,8 @@ export function applyTheme(spec: ThemeSpec) {
   set("--c-accent", p.accent);
   set("--c-on-accent", p.onAccent);
   set("--c-surface", p.surface);
-  set("--halo", p.backdrop);
+  // Soft glow behind text on a see-through widget: the opposite tone of the text
+  set("--halo", isDark(p.text) ? mix(p.surface, WHITE, 0.6) : mix(p.surface, INK, 0.6));
   set("--outline", p.halo ?? p.backdrop);
   root.dataset.halo = p.halo ? "1" : "0";
   set("--pop-text", p.popText);
@@ -201,9 +215,12 @@ export function applyTheme(spec: ThemeSpec) {
   });
   // 1% floor: a fully clear window could let clicks on empty areas fall through to the desktop
   set("--idle", `${Math.max(1, Math.round(opacityOf(spec) * 100))}%`);
-  const round = isRounded(spec);
-  root.dataset.sharp = round ? "0" : "1";
-  set("--radius", round ? `${ROUND_RADIUS[spec.style]}px` : "2px");
+  const r = radiusOf(spec);
+  root.dataset.sharp = r <= 2 ? "1" : "0";
+  set("--radius", `${r}px`);
+  // Buttons, fields and blocks follow the window's corners, a little tighter (0 = fully square)
+  set("--ctl-radius", `${r === 0 ? 0 : Math.round(Math.min(8, Math.max(2, r * 0.6)))}px`);
+  set("--fs", String(fontScaleOf(spec)));
   set("--font", spec.font ? `"${spec.font}", ${BASE_FONT}` : BASE_FONT);
   set("--veil", `${Math.round((spec.imageVeil ?? DEFAULT_VEIL) * 100)}%`);
 }

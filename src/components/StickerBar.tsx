@@ -38,8 +38,8 @@ export function StickerBar({ selected, count, onAdd, onChange, onDelete, onClear
 
   return (
     <div className="sticker-bar">
-      <button className="chip" onClick={() => fileRef.current?.click()} data-tip="이미지 고르기">
-        <ImagePlus size={13} /> 이미지 추가
+      <button className="chip" onClick={() => fileRef.current?.click()} data-tip="그림 파일 고르기">
+        <ImagePlus size={13} /> 스티커 추가
       </button>
       <button className={`icon-btn help-btn ${help ? "is-on" : ""}`} onClick={() => setHelp(!help)} data-tip="도움말">
         <CircleHelp size={15} />
@@ -109,18 +109,13 @@ export function StickerBar({ selected, count, onAdd, onChange, onDelete, onClear
             <Trash2 size={13} />
           </button>
         </>
-      ) : (
-        count > 0 && (
-          <>
-            <span className="bar-sep" />
-            <button className="chip chip-danger" onClick={onClearAll} data-tip="이 보기 스티커 전부">
-              <Trash2 size={13} /> 전부 지우기
-            </button>
-          </>
-        )
-      )}
+      ) : null}
 
       <span className="spacer" />
+      {/* Always here (greyed out with no stickers), so it is easy to find */}
+      <button className="chip chip-danger" onClick={onClearAll} disabled={count === 0} data-tip="이 보기의 스티커 전부 지우기">
+        <Trash2 size={13} /> 전부 지우기
+      </button>
       <button className="btn btn-primary btn-sm" onClick={onDone}>
         <Check size={13} /> 완료
       </button>

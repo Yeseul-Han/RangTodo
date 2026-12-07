@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Download, Save, Trash2 } from "lucide-react";
 import type { RoutineSlot } from "../lib/storage";
 import type { AskConfirm } from "./ConfirmDialog";
+import { RenameableName, Toast, useToast } from "./Toast";
 
 interface Props {
   slots: RoutineSlot[];
@@ -9,6 +10,7 @@ interface Props {
   onOverwrite: (id: string) => void;
   onLoad: (id: string) => void;
   onDelete: (id: string) => void;
+  onRename: (id: string, name: string) => void;
   onClose: () => void;
   ask: AskConfirm;
 }
@@ -19,10 +21,11 @@ function formatDate(ms: number) {
 }
 
 /** Saved sets of weekly routines (e.g. 학기 중, 방학, 시험기간). */
-export function SlotPanel({ slots, onSaveNew, onOverwrite, onLoad, onDelete, onClose, ask }: Props) {
+export function SlotPanel({ slots, onSaveNew, onOverwrite, onLoad, onDelete, onRename, onClose, ask }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
-  const [notice, setNotice] = useState("");
+  const { msg: toast, show } = useToast();
+  const setNotice = (text: string) => text && show({ text });
 
   useEffect(() => {
     const close = (e: Event) => {
@@ -69,7 +72,6 @@ export function SlotPanel({ slots, onSaveNew, onOverwrite, onLoad, onDelete, onC
         danger: true,
         onConfirm: () => {
           onDelete(id);
-          setNotice("");
         },
       });
     }
@@ -93,18 +95,18 @@ export function SlotPanel({ slots, onSaveNew, onOverwrite, onLoad, onDelete, onC
         {slots.map((s) => (
           <div key={s.id} className="slot">
             <div className="slot-info">
-              <div className="slot-name">{s.name}</div>
+              <RenameableName name={s.name} onRename={(n) => onRename(s.id, n)} />
               <div className="slot-meta">
                 {formatDate(s.savedAt)} · 루틴 {s.tasks.length}개
               </div>
             </div>
-            <button className="chip" onClick={() => act(s.id, "load")} title="지금 루틴을 이걸로 바꾸기">
+            <button className="chip" onClick={() => act(s.id, "load")} data-tip="지금 루틴을 이걸로 바꾸기">
               <Download size={13} /> 불러오기
             </button>
-            <button className="chip" onClick={() => act(s.id, "overwrite")} title="지금 루틴으로 덮어쓰기">
+            <button className="chip" onClick={() => act(s.id, "overwrite")} data-tip="지금 루틴으로 덮어쓰기">
               <Save size={13} /> 덮어쓰기
             </button>
-            <button className="chip chip-danger" onClick={() => act(s.id, "delete")} title="삭제">
+            <button className="chip chip-danger" onClick={() => act(s.id, "delete")} data-tip="삭제">
               <Trash2 size={13} />
             </button>
           </div>
@@ -123,7 +125,7 @@ export function SlotPanel({ slots, onSaveNew, onOverwrite, onLoad, onDelete, onC
           지금 루틴 저장
         </button>
       </div>
-      {notice && <div className="panel-notice">{notice}</div>}
+      <Toast msg={toast} />
     </div>
   );
 }

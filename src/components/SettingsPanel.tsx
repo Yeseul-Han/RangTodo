@@ -9,6 +9,10 @@ interface Props {
   onAutostart: (on: boolean) => void;
   /** Asks for confirmation itself */
   onTutorial: () => void;
+  /** Number of to-dos, for the "delete all" button */
+  taskCount: number;
+  /** Asks for confirmation itself */
+  onClearTasks: () => void;
   onClose: () => void;
 }
 
@@ -118,6 +122,13 @@ export function SettingsPanel(props: Props) {
           onClick={() => onAutostart(!autostart)}
         >
           {autostart ? "윈도우 켤 때 같이 실행 · 켜짐" : "윈도우 켤 때 같이 실행 · 꺼짐"}
+        </button>
+      </div>
+
+      <div className="theme-section">
+        <div className="section-label">할일</div>
+        <button className="btn btn-danger-soft" disabled={props.taskCount === 0} onClick={props.onClearTasks}>
+          할일 전부 지우기{props.taskCount ? ` (${props.taskCount}개)` : ""}
         </button>
       </div>
 

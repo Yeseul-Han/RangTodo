@@ -71,7 +71,19 @@ interface Box {
 export function stickerBox(s: Sticker, g: StickerGeom): Box | null {
   const a = g[s.area ?? "grid"];
   if (!a) return null;
+  if (s.unit === "px") return { cx: a.left + s.x, cy: g.top + s.y, w: s.w };
   return { cx: a.left + s.x * a.width, cy: g.top + s.y * g.height, w: s.w * a.width };
+}
+
+/**
+ * A sticker in fractions (before 7.13) → px from its area's left edge and the content's top,
+ * so it keeps its size and spot when the window is resized. Null while its area is hidden.
+ */
+export function stickerToPx(s: Sticker, g: StickerGeom): Sticker | null {
+  if (s.unit === "px") return s;
+  const a = g[s.area ?? "grid"];
+  if (!s.area || !a) return null;
+  return { ...s, unit: "px", x: s.x * a.width, y: s.y * g.height, w: s.w * a.width };
 }
 
 /** The area under a point: whichever of grid / list it is closer to. */
@@ -82,17 +94,18 @@ function areaAt(g: StickerGeom, x: number): "grid" | "list" {
   return x >= border ? "list" : "grid";
 }
 
-/** Store a box (widget px) as fractions of the area under its center. */
-export function placeBox(g: StickerGeom, box: Box): Pick<Sticker, "area" | "x" | "y" | "w"> {
+/** Store a box (widget px) as px from the area under its center (its left edge) and the content's top. */
+export function placeBox(g: StickerGeom, box: Box): Pick<Sticker, "area" | "x" | "y" | "w" | "unit"> {
   const area = areaAt(g, box.cx);
   const a = g[area]!;
   const cx = clamp(box.cx, 0, g.W);
   const cy = clamp(box.cy, 0, g.H);
   return {
     area,
-    x: (cx - a.left) / a.width,
-    y: (cy - g.top) / g.height,
-    w: clamp(box.w, MIN_PX, g.W * 1.5) / a.width,
+    unit: "px",
+    x: cx - a.left,
+    y: cy - g.top,
+    w: clamp(box.w, MIN_PX, g.W * 1.5),
   };
 }
 

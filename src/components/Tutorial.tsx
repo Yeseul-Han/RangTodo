@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 interface Step {
   /** Element to light up; none = centered card only */
@@ -8,7 +8,7 @@ interface Step {
 }
 
 const STEPS: Step[] = [
-  { target: ".tasks", title: "이번 주 할일 적기", body: "목록 맨 위 칸에 적고 Enter." },
+  { target: ".tasks", title: "이번 주 할일 적기", body: "할일 추가하기 칸에 적고 + 또는 Enter." },
   {
     target: ".day-cols",
     title: "시간표에 놓기",
@@ -27,7 +27,7 @@ const STEPS: Step[] = [
   {
     target: "[data-tour='look']",
     title: "테마와 스티커",
-    body: "스타일·색·투명도는 테마, 사진은 스티커로.",
+    body: "스타일·색·글자 크기는 테마, 그림은 스티커로.",
   },
   {
     target: "[data-tour='pin']",
@@ -38,23 +38,61 @@ const STEPS: Step[] = [
 ];
 
 const PAD = 6;
+/** Space between the lit-up part and the card */
+const GAP = 10;
+/** Keep the card this far from the window edges */
+const EDGE = 8;
+
+interface Pos {
+  left: number;
+  top: number;
+}
+
+/**
+ * Put the card right next to the lit-up part: below it, above it, then beside it,
+ * whichever has room first. A part that fills most of the window gets the card inside its lower edge.
+ */
+function placeCard(r: DOMRect | null, cw: number, ch: number): Pos {
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const clampX = (x: number) => Math.min(Math.max(EDGE, x), W - cw - EDGE);
+  const clampY = (y: number) => Math.min(Math.max(EDGE, y), H - ch - EDGE);
+  if (!r) return { left: clampX((W - cw) / 2), top: clampY((H - ch) / 2) };
+  const midX = clampX(r.left + r.width / 2 - cw / 2);
+  const midY = clampY(r.top + r.height / 2 - ch / 2);
+  const below = r.bottom + PAD + GAP;
+  const above = r.top - PAD - GAP - ch;
+  const right = r.right + PAD + GAP;
+  const left = r.left - PAD - GAP - cw;
+  if (below + ch <= H - EDGE) return { left: midX, top: below };
+  if (above >= EDGE) return { left: midX, top: above };
+  if (right + cw <= W - EDGE) return { left: right, top: midY };
+  if (left >= EDGE) return { left, top: midY };
+  // No room outside: inside the part, near its bottom
+  return { left: midX, top: clampY(r.bottom - ch - 16) };
+}
 
 /** Step-by-step help that lights up each part of the widget. */
 export function Tutorial({ onClose }: { onClose: () => void }) {
   const [i, setI] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const [pos, setPos] = useState<Pos | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const step = STEPS[i];
   const last = i === STEPS.length - 1;
 
   useLayoutEffect(() => {
     const measure = () => {
       const el = step.target ? document.querySelector(step.target) : null;
-      setRect(el ? el.getBoundingClientRect() : null);
+      const r = el ? el.getBoundingClientRect() : null;
+      setRect(r);
+      const card = cardRef.current;
+      if (card) setPos(placeCard(r, card.offsetWidth, card.offsetHeight));
     };
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [step.target]);
+  }, [step.target, i]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -67,10 +105,6 @@ export function Tutorial({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [last, onClose]);
 
-  // Put the card on the side of the window away from the lit-up part.
-  const lower = rect ? rect.top + rect.height / 2 > window.innerHeight / 2 : false;
-  const rightSide = rect ? rect.left + rect.width / 2 > window.innerWidth * 0.6 : false;
-
   return (
     <div className="tour" onPointerDown={(e) => e.stopPropagation()}>
       {rect ? (
@@ -81,9 +115,7 @@ export function Tutorial({ onClose }: { onClose: () => void }) {
       ) : (
         <div className="tour-dim" />
       )}
-      <div
-        className={`tour-card ${lower ? "is-top" : "is-bottom"} ${rect && rect.height > window.innerHeight * 0.5 ? (rightSide ? "is-left" : "is-right") : ""}`}
-      >
+      <div ref={cardRef} className="tour-card" style={pos ?? { visibility: "hidden" }}>
         <div className="tour-step">
           {i + 1} / {STEPS.length}
         </div>

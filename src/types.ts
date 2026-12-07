@@ -82,8 +82,10 @@ export interface ThemeSpec {
   textColor?: string;
   /** Background opacity, 0–1; unset = the style's default */
   idle?: number;
-  /** 0 = sharp corners, > 0 = rounded (older themes stored px); unset = the style's default */
+  /** Corner radius in px (0 = square); unset = the style's default */
   radius?: number;
+  /** Text size, 1 = normal (0.85–1.5); unset = 1 */
+  fontScale?: number;
   /** Font family name; unset = the default stack */
   font?: string;
   /** Background picture: "preset:<id>" (lib/backgrounds) or a file in the stickers folder; unset = plain color */
@@ -109,6 +111,12 @@ export interface Sticker {
    * Missing = an old (v6) sticker in widget fractions, converted once the layout is measured.
    */
   area?: "grid" | "list";
+  /**
+   * "px" (7.13~): x = px from the area's left edge, y = px from the content area's top, w = px, so a sticker
+   * keeps its size and spot when the window is resized. Missing = fractions as described above (converted
+   * to px the first time its view is shown).
+   */
+  unit?: "px";
   /** The view this layout belongs to; week and day views keep separate stickers. Missing = week */
   view?: "week" | "day";
   /** Center */

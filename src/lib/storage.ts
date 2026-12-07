@@ -30,7 +30,7 @@ export interface PanelState {
  * Bump `version` on breaking changes and add a step to migrate().
  */
 export interface SavedState {
-  version: 7;
+  version: 8;
   tasks: Task[];
   slots: RoutineSlot[];
   grid: GridSettings;
@@ -64,6 +64,9 @@ const routineFrom = (b: Block): Task => ({
  * v6 (2026-12-07): `tutorialSeen`; ThemeSpec may carry bg / idle / radius / font; panel.dayWidth.
  * v7 (2026-12-07): stickers get `area` (grid / list) + `view` (week / day). Old stickers keep widget
  *                  fractions and no `area`; App converts them once the layout is measured.
+ * v8 (2026-12-07): stickers may be `unit: "px"` (fixed size and spot when the window is resized). Older ones
+ *                  stay in fractions and App converts each view's stickers once that view is on screen.
+ *                  ThemeSpec.radius is now px from a slider (0 = square); ThemeSpec.fontScale.
  */
 function migrate(raw: Record<string, unknown>): Partial<SavedState> {
   let data = raw as Record<string, any>;
@@ -98,6 +101,10 @@ function migrate(raw: Record<string, unknown>): Partial<SavedState> {
   if (data.version === 6) {
     // Stickers stay in widget fractions without `area`; see legacySticker() in Stickers.tsx.
     data = { ...data, version: 7 };
+  }
+  if (data.version === 7) {
+    // Nothing to rewrite: px stickers are marked with `unit`, and old radius values were already px.
+    data = { ...data, version: 8 };
   }
   return data as Partial<SavedState>;
 }
