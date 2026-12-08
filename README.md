@@ -1,7 +1,176 @@
-# Tauri + React + Typescript
+# TimeTable — 바탕화면 주간 시간표 위젯
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+윈도우 바탕화면에 띄워 두는 **주간 루틴 + 할일** 위젯입니다.
+할일을 목록에 적고, 대학 시간표처럼 주간 칸으로 끌어다 놓고, 하면 체크합니다.
+색 팔레트와 배경 사진, 이미지 스티커로 내 취향대로 꾸밀 수 있습니다.
 
-## Recommended IDE Setup
+![주간 보기](docs/images/screenshot-week.jpg)
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+- **개발**: 1인 개발 (기획 · 디자인 · 프론트엔드 · 데스크탑(Rust))
+- **기간**: 2026년 12월 ~
+- **플랫폼**: Windows 10/11 데스크탑 앱 (설치 파일 1.5MB)
+
+---
+
+## 주요 기능
+
+| 기능 | 설명 |
+|---|---|
+| 주간 시간표 | 빈 칸을 끌어서 블록 만들기, 끌어서 옮기기, 위아래 끝을 끌어서 시간 바꾸기. 겹치는 일정은 나란히 배치 |
+| 할일 목록 | 지난 일 / 오늘 / 이번 주 / 언젠가로 자동 분류. 목록 ↔ 시간표 끌어놓기. 묶음 접기 |
+| 루틴 | "매주 반복" 할일은 매주 같은 칸에 나오고, 월요일이 되면 체크가 저절로 풀림 |
+| 하루 보기 / 접기 | 오늘 하루만 크게 보기, 시간표를 접고 목록만 띄우기 (창 크기도 같이 바뀜) |
+| 꾸미기 | 스타일 4종(기본 · 유리 · 노트 · 팝), 팔레트, 색 직접 고르기, 배경 사진, 글꼴, 글자 크기, 모서리 |
+| 스티커 | 내 이미지를 붙이고 끌어서 이동 · 크기 · 회전. 블록 뒤/앞 배치, 좌우 반전, 투명도 |
+| 바탕화면 위젯 | 테두리 없는 투명 창, 평소엔 바탕화면 층에 붙어 있다가 클릭하면 앞으로. 핀으로 항상 위 |
+| 편의 | 실행 취소/다시 실행(Ctrl+Z/Y), 복사 · 붙여넣기(Ctrl+C/X/V), 루틴 보관함, 트레이 아이콘, 윈도우 시작 시 실행, 사용법 투어 |
+
+---
+
+## 기술 스택
+
+| 영역 | 사용한 것 | 왜 |
+|---|---|---|
+| 데스크탑 껍데기 | **Tauri 2** (Rust) | Electron보다 훨씬 가벼움 (설치 파일 1.5MB). 창 · 파일 저장 · 윈도우 API를 Rust로 직접 다룸 |
+| 화면 | **React 19 + TypeScript** | 컴포넌트 단위로 화면을 나누고, 타입으로 데이터 구조를 안전하게 |
+| 빌드 도구 | **Vite** | 코드를 고치면 바로 화면에 반영(HMR) |
+| 아이콘 | lucide-react | |
+| 윈도우 연동 | Win32 API 직접 호출 (Rust FFI: user32 · gdi32 · dwmapi), `winreg` | 창 모서리 · 테두리 제어, 위젯 뒤 화면 색 측정, 글꼴 목록(레지스트리) |
+
+드래그, 스티커 이동 · 확대 · 회전, 툴팁, 사용법 투어는 **라이브러리 없이 포인터 이벤트와 CSS로 직접** 만들었습니다.
+
+---
+
+## 기술적으로 고민한 점
+
+### 1. 주가 바뀌어도 데이터를 고치지 않는 할일 모델
+"이번 주에 체크했나?", "지난주에 못 한 일인가?"를 **저장하지 않고 매번 계산**합니다.
+할일에는 "언제 체크했는지(`doneWeek`)", "어느 주에 놓였는지(`week`)"만 저장하고,
+화면에 보여 줄 때 오늘 날짜와 비교해서 판단합니다 (`src/lib/tasks.ts`).
+그래서 월요일 자정에 데이터를 일괄 수정하는 작업(rollover)이 필요 없고, 앱을 며칠 꺼 놨다 켜도 상태가 어긋나지 않습니다.
+
+### 2. 모든 테마에서 글자가 잘 보이게 (WCAG 대비 기준)
+사용자가 어떤 색을 고르든 글자와 바탕의 명암 대비가 **WCAG AA 기준(4.5:1)** 이상이 되도록
+글자색을 자동으로 계산합니다 (`src/themes.ts`의 `resolvePalette`, `src/lib/color.ts`).
+반투명한 유리 스타일은 위젯 **뒤 바탕화면의 밝기를 Rust로 측정**해서(`sample_behind`) 글자색을 맞춥니다.
+
+### 3. 창 크기가 바뀌어도 맞는 배치
+블록 위치는 픽셀이 아니라 그리드 높이 대비 **퍼센트**로 계산하고,
+스티커는 "요일 칸 너비 비율 + 시각"으로 저장해서 창을 늘리거나 줄여도 같은 칸에 붙어 있습니다.
+화면이 좁으면 목록을 줄이고, 더 좁으면 하루 보기로 자동 전환합니다.
+
+### 4. 사용자 데이터를 잃지 않는 저장
+저장 파일은 임시 파일에 먼저 쓰고 교체하며(쓰다가 꺼져도 안전), 직전 저장본을 백업으로 남깁니다.
+저장 형식이 바뀔 때마다 **버전을 올리고 예전 형식을 자동 변환**합니다 (현재 v9, `src/lib/storage.ts`).
+불러오기에 실패하면 예시 데이터로 덮어쓰지 않고 저장을 멈춥니다.
+
+### 5. 윈도우에서만 생기는 문제 해결
+- 창이 포커스를 잃었는지 알려 주는 이벤트를 믿을 수 없어서 주기적으로 직접 확인
+- 창 위치 저장 플러그인이 다른 스레드에서 불리면 교착 상태(응답 없음)가 생겨 메인 스레드에서 실행
+- 윈도우 11이 테두리 없는 창의 모서리를 둥글게 깎는 것을 DWM API로 끄고 CSS로 직접 그림
+
+이런 함정과 해결법은 [CLAUDE.md](CLAUDE.md)의 "알려진 함정"에 모아 두었습니다.
+
+---
+
+## 폴더 구조
+
+```
+TimeTable/
+├─ src/                  화면 (React + TypeScript)
+│  ├─ components/        화면 조각 (컴포넌트)
+│  ├─ lib/               화면과 상관없는 계산 · 저장 로직
+│  └─ hooks/             여러 곳에서 쓰는 React 훅
+├─ src-tauri/            데스크탑 앱 껍데기 (Rust)
+│  ├─ src/               Rust 코드
+│  ├─ icons/             앱 아이콘
+│  └─ capabilities/      화면 코드가 쓸 수 있는 창 기능 권한 목록
+├─ docs/                 개발 기록 (로드맵 · 결정 사항 · 스크린샷)
+├─ scripts/dev/          개발 중 테스트용 스크립트 (앱에는 안 들어감)
+├─ index.html            화면의 시작 HTML
+├─ package.json          프론트엔드 의존성 · 명령어
+└─ vite.config.ts        Vite 설정
+```
+
+### `src/` — 화면
+
+| 파일 | 하는 일 |
+|---|---|
+| `main.tsx` | 프로그램 진입점. React 앱을 화면에 붙임 |
+| `App.tsx` | **앱의 중심.** 할일 · 테마 · 스티커 상태를 들고 저장 · 단축키 · 창 크기 · 보기 전환 · 끌어놓기를 처리. 상단 바와 하단 바 |
+| `App.css` | 모든 스타일. 테마별 색 변수 → 기본 → 위젯 틀 → 그리드 → 할일 목록 → 대화상자 순 |
+| `types.ts` | 데이터 모양 정의 (할일 `Task`, 테마 `ThemeSpec`, 스티커 `Sticker` 등) |
+| `themes.ts` | 스타일 4종과 팔레트, 4가지 색에서 전체 색 계산(대비 보정 포함), 테마 적용 |
+| `sampleData.ts` | 처음 실행할 때 보이는 예시 할일과 "예시 루틴" |
+| `devStub.ts` | 개발 중 일반 브라우저에서도 화면이 뜨도록 데스크탑 기능을 가짜로 채움 |
+
+### `src/components/` — 화면 조각
+
+| 파일 | 하는 일 |
+|---|---|
+| `TimeGrid.tsx` | 시간표 그리드. 끌어서 만들기 · 옮기기 · 늘이기, 더블클릭 편집, 우클릭 메뉴 |
+| `TaskPanel.tsx` | 오른쪽 할일 목록 (묶음, 체크, 추가, 접기, 너비 조절) |
+| `BlockEditor.tsx` | 할일 편집 창 (제목, 요일 · 시간, 색, 반복, 메모) |
+| `BlockMenu.tsx` | 블록 우클릭 메뉴 |
+| `SlotPanel.tsx` | 루틴 보관함 (반복 할일 묶음 저장 · 불러오기) |
+| `ThemePanel.tsx` | 꾸미기 패널 (테마 · 배경 · 글자 · 테마 보관함 탭) |
+| `SettingsPanel.tsx` | 설정 (시간 범위, 스냅, 오전/오후, 시작 시 실행) |
+| `Stickers.tsx` | 스티커 그리기와 편집 손잡이 (이동 · 크기 · 회전), 좌표 계산 |
+| `StickerBar.tsx` / `StickerMenu.tsx` | 스티커 편집 중 하단 바 / 스티커 우클릭 메뉴 |
+| `Tutorial.tsx` | 첫 실행 사용법 투어 (요소를 찾아 스포트라이트) |
+| `Sparkles.tsx` | 체크할 때 반짝이는 효과 |
+| `ConfirmDialog.tsx` / `Toast.tsx` / `TimeInput.tsx` | 확인 창 / 잠깐 뜨는 알림 / 시간 입력칸 |
+
+### `src/lib/` — 로직
+
+| 파일 | 하는 일 |
+|---|---|
+| `tasks.ts` | **할일 모델.** 추가 · 배치 · 체크 · 삭제를 모두 순수 함수로. 이번 주 상태 계산 |
+| `storage.ts` | 저장 형식(v9)과 예전 버전 변환, Rust 저장 명령 호출, 스티커 파일 |
+| `time.ts` | 시간 계산과 표시 (`9.5` = 09:30, 오전/오후) |
+| `layout.ts` | 겹치는 블록을 나란히 놓는 계산 |
+| `color.ts` | 색 변환(HEX · RGB · HSL), 섞기, WCAG 대비 계산 |
+| `backgrounds.ts` | 기본 배경 사진(캔버스로 그림), 사진 평균색 |
+| `basicStickers.ts` | 기본 스티커(테이프 · 별 · 하트 등)를 캔버스로 그림 |
+| `fonts.ts` | 설치된 글꼴 찾기 |
+| `tooltips.ts` | 툴팁이 창 밖으로 안 나가게 방향 정하기 |
+
+### `src/hooks/`
+
+| 파일 | 하는 일 |
+|---|---|
+| `useHistory.ts` | 실행 취소 / 다시 실행이 되는 상태 |
+
+### `src-tauri/` — 데스크탑 (Rust)
+
+| 파일 | 하는 일 |
+|---|---|
+| `src/main.rs` | 실행 파일 진입점 (`lib.rs`를 부름) |
+| `src/lib.rs` | 저장 · 불러오기(임시 파일 → 교체, 백업), 스티커 파일, 글꼴 목록, 트레이 아이콘, 창 위치 저장, 창 모서리(DWM), 위젯 뒤 화면 측정(GDI), 자동 실행 |
+| `tauri.conf.json` | 창 설정 (테두리 없음, 투명, 바탕화면 층, 기본 크기)과 설치 파일 설정 |
+| `Cargo.toml` | Rust 의존성 |
+| `capabilities/default.json` | 화면 코드가 쓸 수 있는 창 API 권한 |
+
+### `docs/` — 개발 기록
+
+| 파일 | 내용 |
+|---|---|
+| [`ROADMAP.md`](docs/ROADMAP.md) | 단계별 진행 체크리스트와 확인한 것 / 못 한 것 |
+| [`DECISIONS.md`](docs/DECISIONS.md) | 기능 · 디자인 결정과 그 이유 (바뀐 결정도 취소선으로 남김) |
+
+[`CLAUDE.md`](CLAUDE.md)는 AI 코딩 도우미(Claude Code)와 함께 개발하면서 쓴 **인수인계 문서**입니다.
+코드 규칙, 구조, 윈도우에서 겪은 함정이 정리되어 있습니다.
+
+---
+
+## 실행하기
+
+필요한 것: [Node.js](https://nodejs.org/), [Rust](https://www.rust-lang.org/tools/install), [Tauri 준비물](https://tauri.app/start/prerequisites/)
+
+```powershell
+npm install            # 처음 한 번: 의존성 설치
+npm run tauri dev      # 개발 모드로 실행
+npm run tauri build    # 설치 파일 만들기 → src-tauri/target/release/bundle/
+```
+
+저장 위치: `%APPDATA%\com.timetable.widget\state.json`
