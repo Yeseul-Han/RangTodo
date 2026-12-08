@@ -19,8 +19,10 @@ export interface StyleInfo {
 }
 
 export const STYLES: StyleInfo[] = [
+  // id "paper" is the plain style, named 기본 since 7.26 (the id stays so saved themes keep working)
+  { id: "paper", name: "기본", tip: "깔끔한 단색 바탕. 글이 가장 잘 보여요" },
   { id: "glass", name: "유리", tip: "투명한 유리판. 바탕화면 위젯 모드에 추천" },
-  { id: "paper", name: "종이", tip: "깔끔한 종이. 글이 가장 잘 보여요" },
+  { id: "diary", name: "종이", tip: "종이 다이어리처럼. 줄 노트에 포스트잇 블록" },
   { id: "pop", name: "팝", tip: "선명한 색 블록과 굵은 테두리" },
 ];
 
@@ -40,14 +42,23 @@ export const STYLE_PRESETS: Record<ThemeStyle, PalettePreset[]> = {
     { id: "graphite", name: "흑연", colors: ["#E6E6E6", "#5EEAD4", "#F472B6", "#FACC15"], bg: "#24262B" },
   ],
   paper: [
-    { id: "paper-white", name: "흰 종이", colors: ["#4C6EF5", "#12B886", "#FA5252", "#FAB005"], bg: "#FFFFFF", accent: "#3B5BDB" },
+    { id: "paper-white", name: "화이트", colors: ["#4C6EF5", "#12B886", "#FA5252", "#FAB005"], bg: "#FFFFFF", accent: "#3B5BDB" },
     { id: "paper", name: "크림", colors: ["#D99A55", "#5FA884", "#8F75CC", "#D97878"], bg: "#FBF7F0" },
-    { id: "paper-gray", name: "회색 노트", colors: ["#5C7CFA", "#20C997", "#FF922B", "#845EF7"], bg: "#F3F4F6", accent: "#4263EB" },
+    { id: "paper-gray", name: "그레이", colors: ["#5C7CFA", "#20C997", "#FF922B", "#845EF7"], bg: "#F3F4F6", accent: "#4263EB" },
     { id: "paper-sky", name: "하늘", colors: ["#1C7ED6", "#7048E8", "#F76707", "#0CA678"], bg: "#EEF4FB" },
     { id: "paper-mint", name: "민트", colors: ["#2B8A3E", "#1098AD", "#E8590C", "#AE3EC9"], bg: "#EEF7F2" },
     { id: "paper-pink", name: "분홍", colors: ["#D6336C", "#7950F2", "#F59F00", "#0CA678"], bg: "#FDF0F3" },
     { id: "paper-forest", name: "숲", colors: ["#283618", "#606C38", "#DDA15E", "#BC6C25"], bg: "#F2F3EA" },
-    { id: "paper-ink", name: "먹", colors: ["#74C0FC", "#63E6BE", "#FFA8A8", "#FFE066"], bg: "#22252B" },
+    { id: "paper-ink", name: "다크", colors: ["#74C0FC", "#63E6BE", "#FFA8A8", "#FFE066"], bg: "#22252B" },
+  ],
+  // Colors are the sticky notes' colors; bg is the page, accent the pen's ink
+  diary: [
+    { id: "diary", name: "다이어리", colors: ["#FFE066", "#FFA8A8", "#A5D8FF", "#B2F2BB"], bg: "#FDFBF4", text: "#2B2B33", accent: "#3F63A8" },
+    { id: "diary-kraft", name: "크라프트", colors: ["#E9C46A", "#F4A261", "#90BE6D", "#A2D2FF"], bg: "#EFE4CF", accent: "#8B5E34" },
+    { id: "diary-blossom", name: "벚꽃", colors: ["#FFC8DD", "#FFAFCC", "#CDB4DB", "#BDE0FE"], bg: "#FFF9FB", accent: "#C2185B" },
+    { id: "diary-pencil", name: "연필", colors: ["#E9ECEF", "#FFD6A5", "#CAFFBF", "#BDB2FF"], bg: "#FAFAF7", accent: "#4A4A4A" },
+    { id: "diary-mint", name: "민트 노트", colors: ["#C7F9CC", "#FFF3B0", "#9BF6FF", "#FFD6E0"], bg: "#F6FBF7", accent: "#2D6A4F" },
+    { id: "diary-vintage", name: "빈티지", colors: ["#E6CCB2", "#DDB892", "#B7B7A4", "#F2E8CF"], bg: "#F5EFE6", accent: "#7F5539" },
   ],
   pop: [
     { id: "pop", name: "팝", colors: ["#FF5C8A", "#FFC93C", "#3EC1D3", "#7A5CFA"], bg: "#FFFFFF", text: "#1A1530", accent: "#E8386D" },
@@ -78,6 +89,7 @@ export const PAPER_THEME: ThemeSpec = presetSpec(STYLE_PRESETS.paper[1], "paper"
 const TEXT_CONTRAST: Record<ThemeStyle, { text: number; sub: number }> = {
   glass: { text: 15, sub: 8 },
   paper: { text: 13, sub: 7 },
+  diary: { text: 13, sub: 7 },
   pop: { text: 9, sub: 4.5 },
 };
 
@@ -170,14 +182,14 @@ export function resolvePalette(spec: ThemeSpec, under?: Under): Palette {
   return { text, sub, accent, surface, blocks, listInk, blockInk, onAccent, backdrop, popText, popSub, blockText, blockSub, halo };
 }
 
-/** Background opacity per style when the theme doesn't set one. Glass starts fully clear. */
-export const DEFAULT_IDLE: Record<ThemeStyle, number> = { glass: 0, paper: 1, pop: 1 };
+/** Background opacity per style when the theme doesn't set one. Glass starts at 30% (7.26; was fully clear). */
+export const DEFAULT_IDLE: Record<ThemeStyle, number> = { glass: 0.3, paper: 1, diary: 1, pop: 1 };
 /** The opacity in use (the user can change it in every style). */
 export const opacityOf = (spec: ThemeSpec) => spec.idle ?? DEFAULT_IDLE[spec.style];
 /** Sheet color over a background picture, so text stays readable */
 export const DEFAULT_VEIL = 0.3;
 /** Default corner radius (px) per style. Glass defaults to square corners. */
-export const DEFAULT_RADIUS: Record<ThemeStyle, number> = { glass: 0, paper: 16, pop: 16 };
+export const DEFAULT_RADIUS: Record<ThemeStyle, number> = { glass: 0, paper: 16, diary: 6, pop: 16 };
 /** Largest corner radius on the slider */
 export const MAX_RADIUS = 40;
 /** Corner radius in px (the slider's value) */

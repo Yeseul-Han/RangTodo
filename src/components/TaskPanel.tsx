@@ -102,6 +102,7 @@ export function TaskPanel(props: Props) {
       >
         <button
           className={`check ${done ? "is-on" : ""}`}
+          data-task-check={t.id}
           aria-label={done ? "완료 취소" : "완료"}
           onClick={(e) => props.onToggleDone(t.id, e.clientX, e.clientY)}
         >

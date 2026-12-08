@@ -34,6 +34,48 @@
   --block-radius: 0;
 }
 
+/* Diary (종이, 7.26): a ruled paper diary. Lines in the pen's ink (accent), today marked with a highlighter,
+   binder holes down the left edge, blocks are sticky notes in the palette's colors. */
+:root[data-style="diary"] {
+  --panel-bg: color-mix(in srgb, var(--c-surface) var(--idle, 100%), transparent);
+  --panel-border: color-mix(in srgb, var(--c-sub) 28%, transparent);
+  --line: color-mix(in srgb, var(--c-accent) 20%, transparent);
+  --today-bg: color-mix(in srgb, #FFE066 22%, transparent);
+  --block-border: none;
+  --btn-bg: color-mix(in srgb, var(--c-sub) 12%, var(--c-surface));
+  --block-radius: 1px;
+  --margin-line: color-mix(in srgb, #E5737A 60%, transparent);
+}
+/* Binder holes in the left margin (inside the content's left padding) */
+:root[data-style="diary"] .widget::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 8px;
+  bottom: 8px;
+  width: 8px;
+  pointer-events: none;
+  background: radial-gradient(circle at 4px 50%, color-mix(in srgb, var(--c-text) 22%, transparent) 2.4px, transparent 3px) 0 0 / 8px 26px repeat-y;
+}
+/* Sticky notes: palette color, a darker glue strip on top, a soft lift shadow, set down a little crooked */
+:root[data-style="diary"] .block {
+  background:
+    linear-gradient(to bottom, color-mix(in srgb, var(--bc) 30%, transparent) 0 4px, transparent 4px),
+    color-mix(in srgb, var(--bc) 62%, #FFFDF4);
+  box-shadow: 1px 2px 3px rgba(40, 30, 10, 0.18), 0 0 0 0.5px rgba(40, 30, 10, 0.08);
+}
+:root[data-style="diary"] .day-col:nth-child(odd) .block:nth-of-type(odd),
+:root[data-style="diary"] .day-col:nth-child(even) .block:nth-of-type(even) { rotate: -0.7deg; }
+:root[data-style="diary"] .day-col:nth-child(odd) .block:nth-of-type(even),
+:root[data-style="diary"] .day-col:nth-child(even) .block:nth-of-type(odd) { rotate: 0.5deg; }
+:root[data-style="diary"] .block.is-selected, :root[data-style="diary"] .block.is-draft { rotate: none; }
+/* Checks on a note are drawn in the note's text color (the note's own color would vanish on it) */
+:root[data-style="diary"] .block .check { border-color: color-mix(in srgb, var(--block-text) 55%, transparent); }
+:root[data-style="diary"] .block .check.is-on { background: var(--block-text); color: var(--c-surface); }
+/* The list is a ruled page with the red margin line */
+:root[data-style="diary"] .tasks { border-left: 3px double var(--margin-line); }
+:root[data-style="diary"] .task { border-radius: 0; border-bottom: 1px solid var(--line); }
+
 /* Pop: solid sheet, blocks filled with their color, bold outlines with a hard shadow */
 :root[data-style="pop"] {
   --panel-bg: color-mix(in srgb, var(--c-surface) var(--idle, 100%), transparent);
@@ -169,7 +211,7 @@ button {
   transition: background 0.15s, color 0.15s;
 }
 .lock-btn.is-on { color: var(--c-accent); }
-:root[data-style="paper"] .lock-btn { border-radius: 8px; }
+:root:is([data-style="paper"], [data-style="diary"]) .lock-btn { border-radius: 8px; }
 
 /* ---------- Week grid ---------- */
 
@@ -309,7 +351,7 @@ button {
   --pop-bg: color-mix(in srgb, var(--c-surface) 97%, transparent);
   --field-bg: color-mix(in srgb, var(--c-sub) 8%, var(--c-surface));
 }
-:root[data-style="paper"], :root[data-style="pop"] {
+:root[data-style="paper"], :root[data-style="diary"], :root[data-style="pop"] {
   /* Dialogs, menus and panels are always solid, whatever the widget's opacity */
   --pop-bg: var(--c-surface);
   --field-bg: color-mix(in srgb, var(--c-sub) 8%, var(--c-surface));
@@ -408,6 +450,29 @@ button {
 }
 .swatch.is-on { border-color: var(--pop-bg); box-shadow: 0 0 0 2px var(--c-text); }
 .swatch-sm { width: 18px; height: 18px; }
+/* Built-in sticker picker (sticker bar): colors on top, shapes below */
+.basic-picker { display: flex; flex-direction: column; gap: 8px; width: 236px; }
+.basic-colors { display: flex; flex-wrap: wrap; gap: 6px; }
+.basic-colors .swatch { width: 20px; height: 20px; padding: 0; }
+.swatch-custom {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  background: conic-gradient(#FF6B6B, #FFD93D, #6BCB77, #4D96FF, #B983FF, #FF6B6B);
+}
+.swatch-custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.basic-shapes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.basic-shape {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border-radius: var(--ctl-radius, 8px);
+  background: var(--field-bg);
+}
+.basic-shape.is-wide { grid-column: span 2; aspect-ratio: auto; }
+.basic-shape:hover { background: color-mix(in srgb, var(--c-accent) 14%, var(--field-bg)); }
+.basic-shape img { max-width: 100%; max-height: 40px; display: block; }
 
 .actions { display: flex; gap: 6px; align-items: center; }
 .spacer { flex: 1; }
@@ -545,9 +610,8 @@ button {
 }
 .check svg { opacity: 0; transform: scale(0.3); transition: opacity 0.15s, transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1); }
 .check:hover { background: color-mix(in srgb, var(--bk, var(--c-sub)) 20%, transparent); }
-.check.is-on { background: var(--bk, var(--c-accent)); animation: pop 0.35s ease-out; }
+.check.is-on { background: var(--bk, var(--c-accent)); }
 .check.is-on svg { opacity: 1; transform: scale(1); }
-@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
 
 .block .check { position: absolute; top: 4px; right: 4px; z-index: 2; width: 14px; height: 14px; }
 .block-title { padding-right: 16px; }
@@ -723,9 +787,6 @@ button {
   animation: ring 1s ease-out forwards;
 }
 @keyframes ring { to { transform: scale(14); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .check.is-on { animation: none; }
-}
 
 /* ---------- Theme panel ---------- */
 

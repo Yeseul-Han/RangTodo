@@ -231,6 +231,8 @@ export default function App() {
   const winW = screenW / zoom;
   useEffect(() => {
     const onResize = () => {
+      // Minimized (− button) the page may shrink to nothing: keep the last real size
+      if (window.innerWidth < 60 || window.innerHeight < 60) return;
       setWinW(window.innerWidth);
       setWinH(window.innerHeight);
     };
@@ -366,6 +368,7 @@ export default function App() {
     if (!loaded || listOnly) return;
     const t = setTimeout(() => {
       if (Date.now() < ownResizeUntil.current) return;
+      if (window.innerWidth < 60 || window.innerHeight < 60) return;
       const size: [number, number] = [window.innerWidth, window.innerHeight];
       setPanel((p) => {
         const cur = p.sizes?.[viewPref];
@@ -610,6 +613,17 @@ export default function App() {
       history.set(next);
       if (!becomesDone) return;
       spawn(x, y);
+      // The check's pop plays here, only when it is ticked. As a CSS animation on .is-on it also replayed
+      // whenever a check was drawn anew (unfold, week/day switch) but not on fold (7.26).
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+        requestAnimationFrame(() =>
+        document.querySelectorAll(`[data-check="${id}"], [data-task-check="${id}"]`).forEach((el) =>
+          el.animate([{ transform: "scale(1)" }, { transform: "scale(1.35)", offset: 0.4 }, { transform: "scale(1)" }], {
+            duration: 350,
+            easing: "ease-out",
+          }),
+        ),
+      );
     },
     [tasks, key, todayIdx, history, spawn],
   );
@@ -1074,7 +1088,7 @@ export default function App() {
           >
             <SettingsIcon size={16} />
           </button>
-          <button className="icon-btn" data-tip="숨기기" onClick={() => appWindow.hide()}>
+          <button className="icon-btn" data-tip="최소화" onClick={() => appWindow.minimize()}>
             <Minus size={16} />
           </button>
           <button
@@ -1083,7 +1097,7 @@ export default function App() {
             onClick={() =>
               setConfirmReq({
                 title: "위젯을 종료할까요?",
-                message: "숨기기(−)와 달리 트레이에서도 사라져요. 다시 켜려면 시작 메뉴에서 TimeTable을 실행하세요.",
+                message: "최소화(−)와 달리 작업 표시줄과 트레이에서도 사라져요. 다시 켜려면 시작 메뉴에서 TimeTable을 실행하세요.",
                 confirmLabel: "종료",
                 danger: true,
                 onConfirm: () => {

@@ -37,7 +37,8 @@ export interface Block extends Slot {
   color: number;
 }
 
-export type ThemeStyle = "glass" | "paper" | "pop";
+/** "paper" is shown as 기본 since 7.26 (id kept for saved themes); "diary" is the paper-diary style (종이) */
+export type ThemeStyle = "glass" | "paper" | "diary" | "pop";
 
 export interface Palette {
   /** Main text color */

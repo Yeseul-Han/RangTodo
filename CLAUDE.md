@@ -56,7 +56,7 @@ src/
                           목록→그리드 끌어놓기, 편집 창·메뉴·패널 열기. 상단 바와 하단 바도 여기
   App.css                 모든 스타일. 테마 레이어 → 기본 → 위젯 틀 → 그리드 → 편집 상호작용 → 할일 패널 → 대화상자 → 메뉴 → 반짝임
   types.ts                Task, Slot, Block, ThemeSpec, ThemeSlot, Sticker, Palette, GridSettings 타입
-  themes.ts               스타일 목록(STYLES: 유리·종이·팝, 설명), 스타일별 팔레트(STYLE_PRESETS, 첫 번째가 기본),
+  themes.ts               스타일 목록(STYLES: 기본(id "paper")·유리·종이(id "diary", 다이어리)·팝, 설명), 스타일별 팔레트(STYLE_PRESETS, 첫 번째가 기본),
                           4색 → 전체 팔레트 계산(resolvePalette, 스타일별 대비 목표 TEXT_CONTRAST), applyTheme(), opacityOf, isRounded
   sampleData.ts           첫 실행 때만 쓰는 예시 할일
   components/
@@ -70,7 +70,7 @@ src/
     SlotPanel.tsx         루틴 보관함 패널 (반복 할일 묶음 저장·불러오기, 맨 아래 할일 전부 지우기)
     Stickers.tsx          스티커 좌표(StickerGeom, stickerBox/placeBox/stickerToCurrent/legacySticker), 스티커 그리기(StickerLayer: back = 블록 뒤, front = 맨 앞, 스크롤 중 칸 스티커 잘라냄),
                           편집 손잡이(StickerFrames: 끌기 이동, 모서리 크기, 위 손잡이 회전, 휠), 이미지 URL 캐시
-    StickerBar.tsx        스티커 편집 중 하단 바 (스티커 추가, ? 도움말, 반전, 투명도, 블록 뒤로/앞으로, 삭제, 전부 지우기(지금 보기만), 완료)
+    StickerBar.tsx        스티커 편집 중 하단 바 (스티커 추가, 기본 스티커 고르기(BasicPicker: 색 + 모양), ? 도움말, 반전, 투명도, 블록 뒤로/앞으로, 삭제, 전부 지우기(지금 보기만), 완료)
     StickerMenu.tsx       스티커 우클릭 메뉴 (맨 앞/앞/뒤/맨 뒤 = 배열 순서, reorderSticker), 삭제
     SettingsPanel.tsx     설정 패널 (시간 범위, 스냅, 오전/오후, 윈도우 시작 시 실행, 창 크기 기본으로, 사용법 보기)
     ConfirmDialog.tsx     "정말 …하시겠어요?" 확인 창. App이 confirmReq 하나를 들고, 패널들은 ask(req)로 요청
@@ -86,6 +86,7 @@ src/
                           normalizeTime(오전/오후·am/pm도), parseTime, snapTo, mondayOf, DAY_NAMES). App이 렌더마다 setClock12 호출
     layout.ts             겹치는 블록 나란히 배치 계산
     fonts.ts              추천 글꼴, 설치 여부 확인(fontInstalled: 캔버스 너비 비교), listFonts(Rust list_fonts + 확인)
+    basicStickers.ts      기본 스티커 (테이프·별·하트 등 캔버스로 그려 PNG File로, 색은 고른 대로)
     backgrounds.ts        배경 사진: 기본 사진(BG_PRESETS: 실사 src + credit, 또는 캔버스로 그림), useImageUrl, 평균색(averageColor)
     color.ts              색 계산 (HEX↔RGB↔HSL, 섞기, WCAG 대비, darkenUntil, Colorhunt 링크·색 코드 파싱)
     tasks.ts              할일 모델. 이번 주 상태(체크, 놓임, 지난 일)는 저장하지 않고 계산한다. 모든 수정은 여기 순수 함수로
@@ -108,9 +109,11 @@ src-tauri/
   - 위젯 뒤 화면 맞춤: 투명도 < 0.9·사진 없음·글자색 자동이면 App이 2초마다 `sample_behind`로 화면을 재서(`readUnder`, 블록·패널 등 불투명한 부분 칸은 뺌) `Under{tone, busy}`를 `applyTheme(spec, under)`에 넘긴다. `resolvePalette`의 `backdrop`이 그 색이 된다. 휘도 차 0.04 미만은 무시(깜빡임 방지).
   - 글자 크기(`ThemeSpec.fontScale`): `.widget > header/main/footer`에 `zoom: var(--zoom)`, 그 안은 `--fs: 1`. 팝업(.panel·.menu 등, 화면 좌표로 놓임)은 확대하지 않고 `font-size: calc(Npx * var(--fs, 1))`로 글자만 키운다. **새 font-size도 이렇게 쓴다.** App의 레이아웃 계산(`winW`)은 화면 너비 / zoom, 창 크기를 정할 땐 × zoom. 확대된 영역 안에서 마우스 px로 크기를 계산하면 `uiZoom()`으로 나눈다.
   - 모서리: `ThemeSpec.radius` px(0~40, 0 = 네모). `--radius`(창), `--ctl-radius`(버튼·입력칸·블록, 조금 작게). 새 둥근 요소는 App.css의 `--ctl-radius` 목록에 넣는다.
-  - 사용자 지정 값: `--idle`(배경 불투명도, 테마 패널에서 조절, 모든 스타일. 유리 기본 0%, CSS엔 최소 1%), `ThemeSpec.textColor`(사용자 글자색, 대비 보정 없이 그대로), `--radius`, `--font`, `--c-on-accent`도 `applyTheme()`가 설정한다. 0.75 미만이면 위젯에 `is-sheer`(글자 테두리).
+  - 사용자 지정 값: `--idle`(배경 불투명도, 테마 패널에서 조절, 모든 스타일. 유리 기본 30%, CSS엔 최소 1%), `ThemeSpec.textColor`(사용자 글자색, 대비 보정 없이 그대로), `--radius`, `--font`, `--c-on-accent`도 `applyTheme()`가 설정한다. 0.75 미만이면 위젯에 `is-sheer`(글자 테두리).
   - 구조 변수: `--panel-bg`, `--line`, `--block-bg` 등. `App.css`에서 `:root[data-style="glass|paper"]`별로 팔레트 변수를 조합해 정의한다.
-  - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입, `STYLES`, `STYLE_PRESETS`, `DEFAULT_IDLE`/`ROUND_RADIUS`/`DEFAULT_ROUND`, `TEXT_CONTRAST`에 넣고 `App.css`에 `:root[data-style="..."]` 블록을 추가한다.
+  - 스타일 id와 화면 이름이 다르다: `paper` = "기본", `diary` = "종이"(줄 노트 + 포스트잇 블록, 바인더 구멍은 `.widget::before`). 저장된 테마 때문에 id는 바꾸지 않는다.
+  - 체크 원 "톡" 애니메이션은 CSS가 아니라 App `toggleDone`의 `element.animate` (CSS animation은 다시 그려질 때마다 재생돼서 보기 전환 때 튀었음).
+  - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입, `STYLES`, `STYLE_PRESETS`, `DEFAULT_IDLE`/`DEFAULT_RADIUS`, `TEXT_CONTRAST`에 넣고, `--pop-bg` 정의 목록(`:root[data-style="paper"], [diary], [pop]`)에도 넣고 `App.css`에 `:root[data-style="..."]` 블록을 추가한다.
   - 글자색은 세 벌: `--c-text/--c-sub`(위젯 위, 사진+가림 기준 `backdrop`), `--pop-text/--pop-sub`(팝업·입력칸·툴팁, 배경색 기준), `--block-text/--block-sub`(블록 안). 팝업류는 App.css에서 `--c-text`를 `--pop-text`로 덮어쓴다. **새 팝업 요소를 만들면 그 목록(.panel, .dialog, .menu, .field …)에 넣는다.** 대비가 모자라면 `data-halo`로 글자 테두리. `ThemeSpec.outline`("on"/"off", 없으면 자동)이 이를 덮어쓰고 `data-outline="off"`면 은은한 빛도 끈다. 테두리 색은 팔레트의 가장 어두운/밝은 색.
   - 팝 스타일 블록 글자색은 `--b0-on`~`--b3-on`(블록 색 위에서 흰색/검정 중 대비 좋은 쪽).
   - 체크 원·블록 왼쪽 줄은 `--bk`(목록 = `--bN-w`, 블록 = `--bN-k`, 무채색만 대비 3.5로 밈)와 체크 표시색 `--bk-on`. 블록 채우기(팝·종이)는 계속 `--bc`.
@@ -162,7 +165,7 @@ src-tauri/
 - `<input type="time">`은 OS 언어 설정을 따라 "03:00 PM"처럼 보인다. 값 자체는 항상 "HH:MM" 24시간 형식이다.
 - 저장 형식을 바꾸면 `SavedState.version`을 올리고 불러올 때 이전 버전을 변환한다. 사용자의 기존 시간표를 날리면 안 된다.
 - 웹뷰 기본 우클릭 메뉴(새로고침·검사)는 `App.tsx`에서 전역으로 막는다.
-- − 버튼은 창을 숨긴다(`hide`). ✕ 버튼은 확인 후 Rust `quit_app`(`app.exit`)으로 종료, 트레이 메뉴 "종료"도 같다.
+- − 버튼은 창을 최소화한다(`minimize`, 작업 표시줄에 남음). 최소화 중 웹뷰가 0 크기로 잡힐 수 있어 App의 크기 측정은 60px 미만을 무시한다. ✕ 버튼은 확인 후 Rust `quit_app`(`app.exit`)으로 종료, 트레이 메뉴 "종료"도 같다.
 - window-state 플러그인은 정상 종료 때만 저장한다. 위젯은 거의 종료되지 않으므로 `lib.rs`의 `save_window_on_change`가 이동·크기 변경 0.6초 뒤에 저장한다.
 - 자동 실행(autostart)은 지금 실행 중인 exe 경로를 레지스트리에 등록한다. 개발 중에 켜면 debug exe가 등록되니 테스트 후 꼭 끈다.
 - 개발 모드 exe에는 아이콘 변경이 바로 반영되지 않을 수 있다 (트레이에 Tauri 기본 아이콘). 릴리스 빌드에서 확인한다.

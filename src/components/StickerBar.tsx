@@ -1,6 +1,60 @@
-import { useRef, useState } from "react";
-import { BringToFront, Check, CircleHelp, FlipHorizontal2, ImagePlus, SendToBack, Trash2 } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { BringToFront, Check, CircleHelp, FlipHorizontal2, ImagePlus, SendToBack, Shapes, Trash2 } from "lucide-react";
 import type { Sticker } from "../types";
+import { BASIC_SHAPES, shapeFile, shapePreview } from "../lib/basicStickers";
+
+/** Colors offered for built-in stickers: the theme's four colors and accent, then white and ink */
+function pickerColors(): string[] {
+  const css = getComputedStyle(document.documentElement);
+  const theme = ["--b0", "--b1", "--b2", "--b3", "--c-accent"].map((v) => css.getPropertyValue(v).trim()).filter(Boolean);
+  return [...new Set([...theme, "#FFFFFF", "#2B2B33"].map((c) => c.toUpperCase()))];
+}
+/** The color last used, kept while the app runs */
+let lastColor: string | null = null;
+
+/** Built-in stickers: pick a color, then a shape (7.26) */
+function BasicPicker({ onAdd, onClose }: { onAdd: (files: File[]) => void; onClose: () => void }) {
+  const colors = useMemo(pickerColors, []);
+  const [color, setColor] = useState(lastColor ?? colors[0]);
+  const previews = useMemo(() => BASIC_SHAPES.map((s) => shapePreview(s, color)), [color]);
+  const pick = (c: string) => {
+    lastColor = c;
+    setColor(c);
+  };
+  return (
+    <div className="sticker-help basic-picker">
+      <div className="basic-colors">
+        {colors.map((c) => (
+          <button
+            key={c}
+            className={`swatch ${c === color ? "is-on" : ""}`}
+            style={{ background: c }}
+            onClick={() => pick(c)}
+            aria-label={c}
+          />
+        ))}
+        <label className="swatch swatch-custom" data-tip="다른 색" style={colors.includes(color) ? undefined : { background: color }}>
+          <input type="color" value={color.toLowerCase()} onChange={(e) => pick(e.target.value.toUpperCase())} />
+        </label>
+      </div>
+      <div className="basic-shapes">
+        {BASIC_SHAPES.map((s, i) => (
+          <button
+            key={s.id}
+            className={`basic-shape ${s.w > s.h * 2 ? "is-wide" : ""}`}
+            data-tip={s.name}
+            onClick={async () => {
+              onAdd([await shapeFile(s, color)]);
+              onClose();
+            }}
+          >
+            <img src={previews[i]} alt={s.name} draggable={false} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 interface Props {
   selected: Sticker | null;
@@ -31,6 +85,7 @@ const HELP: [string, string][] = [
 export function StickerBar({ selected, count, onAdd, onChange, onDelete, onClearAll, onDone }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [help, setHelp] = useState(false);
+  const [basic, setBasic] = useState(false);
   const draft = useRef<Sticker | null>(null);
 
   const commitSlider = () => {
@@ -43,7 +98,11 @@ export function StickerBar({ selected, count, onAdd, onChange, onDelete, onClear
       <button className="chip" onClick={() => fileRef.current?.click()} data-tip="스티커 추가">
         <ImagePlus size={13} /> <span className="sb-label">스티커 추가</span>
       </button>
-      <button className={`icon-btn help-btn ${help ? "is-on" : ""}`} onClick={() => setHelp(!help)} data-tip="도움말">
+      <button className={`chip ${basic ? "is-on" : ""}`} onClick={() => (setBasic(!basic), setHelp(false))} data-tip="기본 스티커">
+        <Shapes size={13} /> <span className="sb-label">기본 스티커</span>
+      </button>
+      {basic && <BasicPicker onAdd={onAdd} onClose={() => setBasic(false)} />}
+      <button className={`icon-btn help-btn ${help ? "is-on" : ""}`} onClick={() => (setHelp(!help), setBasic(false))} data-tip="도움말">
         <CircleHelp size={15} />
       </button>
       {help && (
