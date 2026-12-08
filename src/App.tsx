@@ -23,6 +23,7 @@ import { PANEL_MIN, TaskPanel } from "./components/TaskPanel";
 import { BlockEditor } from "./components/BlockEditor";
 import { BlockMenu } from "./components/BlockMenu";
 import { SlotPanel } from "./components/SlotPanel";
+import { Toast, useToast } from "./components/Toast";
 import { ThemePanel } from "./components/ThemePanel";
 import {
   StickerFrames,
@@ -871,6 +872,88 @@ export default function App() {
     }
   }
 
+  // ---------- copy / paste to-dos (12-08) ----------
+  // Ctrl+C / Ctrl+X: the selected block, else the block or list row under the mouse. The system clipboard
+  // gets the title as text, so whichever was copied last (a to-do here or an image elsewhere) is pasted.
+  // Ctrl+V: over the timetable = at the day and time under the mouse (same length); elsewhere = like
+  // 복제 (right after the original), or back in its place after Ctrl+X, or into the list if it had no slot.
+  const pointerAt = useRef<{ x: number; y: number } | null>(null);
+  const taskClip = useRef<{ task: Task; text: string } | null>(null);
+  const { msg: toastMsg, show: showToast } = useToast(1600);
+
+  /** Day and hour of the timetable under a screen point, or null when the point is not on it */
+  function gridPointAt(x: number, y: number): { day: DayIndex; hour: number } | null {
+    const cols = document.elementFromPoint(x, y)?.closest<HTMLElement>(".day-cols");
+    if (!cols) return null;
+    const r = cols.getBoundingClientRect();
+    const days: DayIndex[] = view === "day" ? [dayIdx] : [0, 1, 2, 3, 4, 5, 6];
+    const i = clamp(Math.floor(((x - r.left) / r.width) * days.length), 0, days.length - 1);
+    return { day: days[i], hour: grid.startHour + ((y - r.top) / r.height) * (grid.endHour - grid.startHour) };
+  }
+
+  /** The to-do Ctrl+C / Ctrl+X acts on */
+  function taskToCopy(): Task | null {
+    let id = selectedId;
+    if (!id && pointerAt.current) {
+      const el = document.elementFromPoint(pointerAt.current.x, pointerAt.current.y);
+      id = el?.closest<HTMLElement>("[data-block-id]")?.dataset.blockId ?? el?.closest<HTMLElement>("[data-task-id]")?.dataset.taskId ?? null;
+    }
+    return tasks.find((t) => t.id === id) ?? null;
+  }
+
+  const copyBlocked = () => !!editing || stickerMode || locked;
+
+  function pasteTask(text: string): boolean {
+    const clip = taskClip.current;
+    if (!clip || text !== clip.text || copyBlocked()) return false;
+    const t = clip.task;
+    const copy: Task = { ...t, id: crypto.randomUUID(), doneWeek: undefined };
+    const at = pointerAt.current && gridPointAt(pointerAt.current.x, pointerAt.current.y);
+    const still = tasks.some((x) => x.id === t.id);
+    if (at) {
+      const dur = t.slot ? t.slot.end - t.slot.start : 1;
+      const start = clamp(Math.floor(at.hour / grid.snap) * grid.snap, grid.startHour, grid.endHour - dur);
+      copy.slot = { day: at.day, start, end: start + dur };
+      copy.week = t.repeat ? undefined : key;
+      history.set((list) => [...list, copy]);
+    } else if (still && t.slot && T.isPlaced(t, key)) {
+      const r = T.duplicateTask(tasks, t.id, grid.endHour, key);
+      history.set(r.tasks);
+      copy.id = r.id;
+    } else {
+      // Cut and pasted off the grid: back where it was (a copy of an unplaced to-do just joins the list)
+      history.set((list) => [...list, copy]);
+    }
+    setSelectedId(copy.id);
+    return true;
+  }
+  const pasteTaskRef = useRef(pasteTask);
+  pasteTaskRef.current = pasteTask;
+
+  const copyRef = useRef((_e: ClipboardEvent, _cut: boolean) => {});
+  copyRef.current = (e: ClipboardEvent, cut: boolean) => {
+    if (copyBlocked() || (e.target as HTMLElement).closest?.("input, textarea, select")) return;
+    if (window.getSelection()?.toString()) return; // the user selected some text to copy
+    const t = taskToCopy();
+    if (!t) return;
+    const text = t.title || "할일";
+    e.clipboardData?.setData("text/plain", text);
+    e.preventDefault();
+    taskClip.current = { task: t, text };
+    if (cut) deleteTask(t.id);
+    showToast({ text: cut ? "잘라냈어요 · Ctrl+V로 붙여넣기" : "복사했어요 · Ctrl+V로 붙여넣기" });
+  };
+  useEffect(() => {
+    const onCopy = (e: ClipboardEvent) => copyRef.current(e, false);
+    const onCut = (e: ClipboardEvent) => copyRef.current(e, true);
+    window.addEventListener("copy", onCopy);
+    window.addEventListener("cut", onCut);
+    return () => {
+      window.removeEventListener("copy", onCopy);
+      window.removeEventListener("cut", onCut);
+    };
+  }, []);
+
   // Ctrl+V with an image on the clipboard (not while typing in a field).
   const addRef = useRef(addStickers);
   addRef.current = addStickers;
@@ -884,7 +967,10 @@ export default function App() {
       if (files.length) {
         e.preventDefault();
         addRef.current(files);
+        return;
       }
+      // A to-do copied with Ctrl+C / Ctrl+X, as long as the clipboard still holds what we put there
+      if (pasteTaskRef.current(e.clipboardData?.getData("text/plain") ?? "")) e.preventDefault();
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
@@ -1041,6 +1127,7 @@ export default function App() {
         if (files.length) addStickers(files, { x: e.clientX, y: e.clientY });
       }}
       onPointerMove={(e) => {
+        pointerAt.current = { x: e.clientX, y: e.clientY };
         if (e.altKey !== altHeld && !stickerDraft) setAltHeld(e.altKey);
         // Stickers never take the mouse, so the target is what lies under them.
         const el = stickerMode || listDrag || e.altKey ? null : (e.target as HTMLElement).closest?.(".block, .task");
@@ -1054,7 +1141,10 @@ export default function App() {
         if (!peekRect || Object.keys(next).some((k) => Math.abs(next[k as keyof typeof next] - peekRect[k as keyof typeof next]) > 0.5))
           setPeekRect(next);
       }}
-      onPointerLeave={() => setPeekRect(null)}
+      onPointerLeave={() => {
+        setPeekRect(null);
+        pointerAt.current = null;
+      }}
       onPointerDown={(e) => {
         // Clicking empty space while decorating drops the sticker selection.
         const t = e.target as HTMLElement;
@@ -1411,6 +1501,7 @@ export default function App() {
         />
       )}
 
+      <Toast msg={toastMsg} />
       <SparkleLayer bursts={bursts} />
     </div>
   );

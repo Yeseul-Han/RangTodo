@@ -55,7 +55,7 @@ src/
   devStub.ts              개발 모드 + 일반 브라우저일 때만 Tauri API 가짜 객체를 채움
   App.tsx                 앱 상태의 중심: 할일(실행 취소 기록 포함), 루틴 보관함, 테마, 고정, 잠금, 보기(주/하루),
                           오늘 날짜(자정 넘김 처리), 저장, 단축키, 포커스·앞으로 올리기, 체크 반짝임,
-                          목록→그리드 끌어놓기, 편집 창·메뉴·패널 열기. 상단 바와 하단 바도 여기
+                          목록→그리드 끌어놓기, 할일 복사·붙여넣기(copy/cut/paste 이벤트, taskClip), 편집 창·메뉴·패널 열기. 상단 바와 하단 바도 여기
   App.css                 모든 스타일. 테마 레이어 → 기본 → 위젯 틀 → 그리드 → 편집 상호작용 → 할일 패널 → 대화상자 → 메뉴 → 반짝임
   types.ts                Task, Slot, Block, ThemeSpec, ThemeSlot, Sticker, Palette, GridSettings 타입
   themes.ts               스타일 목록(STYLES: 기본(id "paper")·유리·노트(id "diary", 줄노트·포스트잇)·팝, 설명), 스타일별 팔레트(STYLE_PRESETS, 첫 번째가 기본),
@@ -174,6 +174,7 @@ src-tauri/
 - 높이 제한(max-height)된 세로 flex 목록의 항목은 `flex: none`이 없으면 찌그러져 글자가 반쯤 잘린다 (글꼴 목록).
 - `<input type="time">`은 OS 언어 설정을 따라 "03:00 PM"처럼 보인다. 값 자체는 항상 "HH:MM" 24시간 형식이다.
 - 저장 형식을 바꾸면 `SavedState.version`을 올리고 불러올 때 이전 버전을 변환한다. 사용자의 기존 시간표를 날리면 안 된다.
+- 할일 복사·붙여넣기는 keydown이 아니라 window의 `copy`/`cut`/`paste` 이벤트로 한다. 클립보드 글자가 마지막에 복사한 할일 제목(`taskClip.text`)과 같을 때만 할일로 붙여넣는다(이미지면 스티커가 먼저). 테스트는 `new ClipboardEvent("paste", { clipboardData: new DataTransfer() })`를 직접 만들어 보낸다 — 진짜 Ctrl+C는 사용자 클립보드를 덮어쓴다.
 - 웹뷰 기본 우클릭 메뉴(새로고침·검사)는 `App.tsx`에서 전역으로 막는다.
 - − 버튼은 창을 최소화한다(`minimize`, 작업 표시줄에 남음). 최소화 중 웹뷰가 0 크기로 잡힐 수 있어 App의 크기 측정은 60px 미만을 무시한다. ✕ 버튼은 확인 후 Rust `quit_app`(`app.exit`)으로 종료, 트레이 메뉴 "종료"도 같다.
 - window-state 플러그인은 정상 종료 때만 저장한다. 위젯은 거의 종료되지 않으므로 `lib.rs`의 `save_window_on_change`가 이동·크기 변경 0.6초 뒤에 저장한다.

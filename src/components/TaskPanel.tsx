@@ -106,6 +106,7 @@ export function TaskPanel(props: Props) {
     return (
       <div
         key={t.id}
+        data-task-id={t.id}
         className={`task ${done ? "is-done" : ""} ${props.draggingId === t.id ? "is-dragging" : ""}`}
         style={{
           ["--bc" as string]: `var(--b${t.color})`,
