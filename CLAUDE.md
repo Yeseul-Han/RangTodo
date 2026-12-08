@@ -60,7 +60,7 @@ src/
   types.ts                Task, Slot, Block, ThemeSpec, ThemeSlot, Sticker, Palette, GridSettings 타입
   themes.ts               스타일 목록(STYLES: 기본(id "paper")·유리·노트(id "diary", 줄노트·포스트잇)·팝, 설명), 스타일별 팔레트(STYLE_PRESETS, 첫 번째가 기본),
                           4색 → 전체 팔레트 계산(resolvePalette, 스타일별 대비 목표 CONTRAST), applyTheme(), opacityOf, radiusOf
-  sampleData.ts           첫 실행 때만 쓰는 예시 할일
+  sampleData.ts           첫 실행 때만 쓰는 예시 할일(SAMPLE_TASKS)과 루틴 보관함 "예시 루틴"(배포용, EXAMPLE_ROUTINE)
   components/
     TimeGrid.tsx          시간 그리드 (columns 7개 = 주간, 1개 = 하루) + 포인터 상호작용
                           (드래그 생성·이동·위아래 리사이즈, 더블클릭, 우클릭, 체크 버튼, 목록으로 끌어내기)
