@@ -69,6 +69,13 @@ const DEFAULT_PANEL: PanelState = { open: true, width: 280 };
  * columns plus the list; the day narrow and a bit taller, one column plus the list.
  */
 const DEFAULT_SIZE: Record<ViewMode, [number, number]> = { week: [980, 620], day: [600, 620] };
+/**
+ * On smaller screens the default is at most this share of the usable screen (12-08): a widget should not
+ * cover a laptop. E.g. 1920×1080 at 150% (1280×680 usable): week 922×598 (seven ~80px columns: narrower
+ * and blocks show only their first letter), day 576×598. 1366×768: week 980×620 still fits. Big screens
+ * keep DEFAULT_SIZE.
+ */
+const SCREEN_SHARE = { week: 0.72, day: 0.45, height: 0.88 };
 const SAVE_DELAY_MS = 400;
 const DAY_MS = 86_400_000;
 const DRAG_THRESHOLD = 4;
@@ -84,6 +91,14 @@ const CONTENT_PAD = 36;
  * setMinSize: on this borderless window that stops dragging the window by its top bar.
  */
 const FULL_MIN_W = GRID_MIN.week + PANEL_MIN + CONTENT_PAD + 10;
+/** The default window size for a view at this text size, shrunk to fit smaller screens (logical px) */
+function defaultSize(v: ViewMode, zoom: number): [number, number] {
+  const [w, h] = DEFAULT_SIZE[v];
+  const minW = v === "week" ? FULL_MIN_W : GRID_MIN.day + PANEL_MIN + CONTENT_PAD + 10;
+  const fitW = Math.max(minW, window.screen.availWidth * SCREEN_SHARE[v]);
+  const fitH = Math.max(400, window.screen.availHeight * SCREEN_SHARE.height);
+  return [Math.round(Math.min(w * zoom, fitW)), Math.round(Math.min(h * zoom, fitH))];
+}
 /** Folded window = list width + this: .content side padding (26) minus the list's own padding and border (13) */
 const FOLD_PAD = 13;
 /** The folded window's top bar still needs room for its buttons */
@@ -351,8 +366,7 @@ export default function App() {
   const sizeFor = (v: ViewMode): [number, number] => {
     const saved = panel.sizes?.[v];
     if (saved) return saved;
-    const [w, h] = DEFAULT_SIZE[v];
-    return [w * zoom, h * zoom];
+    return defaultSize(v, zoom);
   };
 
   /** Switch week / day; the window takes that view's size */
@@ -382,7 +396,7 @@ export default function App() {
 
   /** Settings → 창 크기 기본으로: this view's suggested size (folded: stays folded, default list width) */
   function resetWindowSize() {
-    const [w, h] = DEFAULT_SIZE[viewPref];
+    const [w, h] = defaultSize(viewPref, zoom);
     if (panel.listOnly) {
       // Folded: stay folded, at the default list width (unfolding later gives the default window)
       const fw = Math.round((DEFAULT_PANEL.width + FOLD_PAD) * zoom);
@@ -390,14 +404,14 @@ export default function App() {
         ...p,
         [view === "day" ? "dayWidth" : "width"]: DEFAULT_PANEL.width,
         foldWidth: fw,
-        wideWidth: w * zoom,
+        wideWidth: w,
         sizes: { ...p.sizes, [viewPref]: undefined },
       }));
-      resizeWindow(fw, h * zoom);
+      resizeWindow(fw, h);
       return;
     }
     setPanel((p) => ({ ...p, listOnly: false, sizes: { ...p.sizes, [viewPref]: undefined } }));
-    resizeWindow(w * zoom, h * zoom);
+    resizeWindow(w, h);
   }
 
   /**
@@ -416,7 +430,7 @@ export default function App() {
     } else {
       const resized = panel.foldWidth !== undefined && Math.abs(oldW - panel.foldWidth) > 2;
       const listNow = Math.round(oldW / zoom - FOLD_PAD);
-      newW = Math.max((panel.wideWidth ?? DEFAULT_SIZE.week[0] * zoom) + (resized ? oldW - panel.foldWidth! : 0), FULL_MIN_W * zoom);
+      newW = Math.max((panel.wideWidth ?? defaultSize("week", zoom)[0]) + (resized ? oldW - panel.foldWidth! : 0), FULL_MIN_W * zoom);
       setPanel((p) => {
         const next = { ...p, listOnly: false };
         // The unfolded list takes the folded list's width, whichever view it unfolds in. Otherwise folding
@@ -450,6 +464,11 @@ export default function App() {
       if (Array.isArray(s?.slots)) setSlots(s.slots);
       // First run: the routine box starts with an example to change into your own
       else if (!s) setSlots([exampleRoutineSlot()]);
+      // First run: tauri.conf's 980×600 can be most of a laptop screen; take the size that suits this screen
+      if (!s) {
+        const [w, h] = defaultSize("week", 1);
+        if (w !== window.innerWidth || h !== window.innerHeight) resizeWindow(w, h);
+      }
       const g = s?.grid ? { ...DEFAULT_GRID, ...s.grid } : DEFAULT_GRID;
       setGrid(g);
       const t = gridToday(g);

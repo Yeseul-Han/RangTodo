@@ -150,6 +150,7 @@ src-tauri/
 - 대화상자·메뉴·패널 배경은 `--pop-bg`, 입력칸은 `--field-bg`. **새 스타일에도 반드시 정의한다** (팝에 빠져서 창이 투명하게 뜬 적 있음).
 - 버튼 설명은 `title` 대신 `data-tip="짧은 말"` (CSS 툴팁, 0.35초 뒤 표시). 한두 단어로 짧게. 여는 방향은 `lib/tooltips.ts`가 정하므로 CSS로 좌우를 고정하지 않는다(세로 방향만 CSS).
 - 할일 줄의 "요일 시간"(`.task-slot` = `.slot-day` + `.slot-time`)은 시간 칸(`.slot-time`)을, 하루 보기 시간(`.task-time`)은 그 칸을 TaskPanel이 가장 긴 글자 너비로 재서 `--slot-w`/`--time-w`로 맞춘다(요일은 한 줄, 시간은 오른쪽 끝). 블록 시간은 `formatRangeParts` 두 조각(좁으면 줄바꿈).
+- 기본 창 크기: `DEFAULT_SIZE`(주간 980×620, 하루 600×620) × 글자 크기를 `defaultSize()`가 화면의 72%/45% 너비, 88% 높이로 줄인다(작은 노트북용). 기본 크기를 쓰는 곳은 모두 `defaultSize()`로.
 - 하루 보기는 항상 오늘(`dayIdx = todayIdx`). 접기: 접힌 창 = 목록 너비 + `FOLD_PAD`(최소 `FOLD_MIN_W`), 펼칠 땐 `wideWidth` + 접힌 상태에서 바뀐 너비.
 - 화면이 좁으면 `autoDay`: 주간을 골라도 하루 보기로 보여 준다(저장값 `viewPref`는 그대로). `view`는 실제로 보이는 보기.
 
