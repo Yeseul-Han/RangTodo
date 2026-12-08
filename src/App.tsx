@@ -373,7 +373,11 @@ export default function App() {
   /** Switch week / day; the window takes that view's size */
   function switchView(next: ViewMode) {
     setView(next);
-    if (listOnly) return;
+    if (listOnly) {
+      // Folded: unfolding should give the new view's size, not the one folded in (12-08)
+      setPanel((p) => ({ ...p, wideWidth: sizeFor(next)[0] }));
+      return;
+    }
     const [w, h] = sizeFor(next);
     resizeWindow(w, h);
   }

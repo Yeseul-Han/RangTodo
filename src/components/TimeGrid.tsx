@@ -304,7 +304,8 @@ export function TimeGrid(props: Props) {
           {columns.map((c, i) => (
             <div
               key={c.day}
-              className={`day-col ${i === todayIdx ? "is-today" : ""}`}
+              // The day view shows only today: no need to tint it apart (12-08)
+              className={`day-col ${i === todayIdx && n > 1 ? "is-today" : ""}`}
               style={{ left: `${(i / n) * 100}%`, width: `${100 / n}%` }}
             >
               {shown
