@@ -71,6 +71,8 @@ interface Box {
   cx: number;
   cy: number;
   w: number;
+  /** Height / width (unrotated) */
+  aspect?: number;
 }
 
 /** A sticker's center and width in widget px, or null while its area is hidden. */
@@ -81,10 +83,12 @@ export function stickerBox(s: Sticker, g: StickerGeom): Box | null {
     const c = g.cols;
     if (!c) return null;
     const [h0, h1] = g.hours;
-    return { cx: c.left + s.x * c.width, cy: c.top + ((s.y - h0) / (h1 - h0)) * c.height, w: s.w };
+    return { cx: c.left + s.x * c.width, cy: c.top + ((s.y - h0) / (h1 - h0)) * c.height, w: s.w, aspect: s.aspect };
   }
-  if (s.unit === "px") return { cx: a.left + s.x, cy: g.top + s.y, w: s.w };
-  return { cx: a.left + s.x * a.width, cy: g.top + s.y * g.height, w: s.w * a.width };
+  if (s.unit === "px") return { cx: a.left + s.x, cy: g.top + s.y, w: s.w, aspect: s.aspect };
+  // "rel": wholly on the list, its spot follows the list's size (the picture keeps its size)
+  if (s.unit === "rel") return { cx: a.left + s.x * a.width, cy: g.top + s.y * g.height, w: s.w, aspect: s.aspect };
+  return { cx: a.left + s.x * a.width, cy: g.top + s.y * g.height, w: s.w * a.width, aspect: s.aspect };
 }
 
 /**
@@ -101,7 +105,19 @@ function anchor(g: StickerGeom, area: "grid" | "list", box: Box): Pick<Sticker, 
     const [h0, h1] = g.hours;
     return { area, unit: "cell", x: (box.cx - c.left) / c.width, y: h0 + ((box.cy - c.top) / c.height) * (h1 - h0), w };
   }
+  if (insideList(g, { ...box, w })) return { area, unit: "rel", x: (box.cx - a.left) / a.width, y: (box.cy - g.top) / g.height, w };
   return { area, unit: "px", x: box.cx - a.left, y: box.cy - g.top, w };
+}
+
+/**
+ * A box that stays on the list's side, not reaching over the timetable (a little slack; past the window's
+ * other edges is fine): its spot then follows the list as the window is resized, which happens a lot while
+ * folded (7.25). One reaching over the timetable keeps its px spot, as before.
+ */
+function insideList(g: StickerGeom, b: Box) {
+  const a = g.list;
+  if (!a) return false;
+  return b.cx - b.w / 2 >= a.left - 24;
 }
 
 /**
@@ -109,8 +125,12 @@ function anchor(g: StickerGeom, area: "grid" | "list", box: Box): Pick<Sticker, 
  * Null while its area is hidden or it is already current.
  */
 export function stickerToCurrent(s: Sticker, g: StickerGeom): Sticker | null {
-  const current = s.area === "grid" ? "cell" : "px";
-  if (!s.area || s.unit === current) return null;
+  if (!s.area || s.unit === "rel" || (s.area === "grid" && s.unit === "cell")) return null;
+  // A list sticker in px stays px unless it lies wholly on the list (then it becomes "rel")
+  if (s.area === "list" && s.unit === "px") {
+    const b = stickerBox(s, g);
+    return b && insideList(g, b) ? { ...s, ...anchor(g, "list", b)! } : null;
+  }
   if (s.area === "grid" && !g.cols) return null;
   const b = stickerBox(s, g);
   const at = b && anchor(g, s.area, b);
@@ -150,7 +170,7 @@ function scrolledAway(s: Sticker, b: Box, g: StickerGeom) {
 
 /** A v6 sticker (fractions of the whole widget) in today's area terms. */
 export function legacySticker(s: Sticker, g: StickerGeom): Sticker {
-  return { ...s, view: s.view ?? "week", ...placeBox(g, { cx: s.x * g.W, cy: s.y * g.H, w: s.w * g.W }) };
+  return { ...s, view: s.view ?? "week", ...placeBox(g, { cx: s.x * g.W, cy: s.y * g.H, w: s.w * g.W, aspect: s.aspect }) };
 }
 
 /** Position a box the size of a sticker (rotation included, flip not). */
@@ -389,7 +409,7 @@ export function StickerFrames({ stickers, urls, geom, selectedId, onSelect, onDr
       let next = s;
       if (kind === "move") {
         // Moving across the list border re-attaches the sticker to the other area.
-        next = { ...s, ...placeBox(geom, { cx: b.cx + ev.clientX - x0, cy: b.cy + ev.clientY - y0, w: b.w }) };
+        next = { ...s, ...placeBox(geom, { cx: b.cx + ev.clientX - x0, cy: b.cy + ev.clientY - y0, w: b.w, aspect: b.aspect }) };
       } else if (kind === "scale") {
         const d = Math.hypot(ev.clientX - cx, ev.clientY - cy);
         next = { ...s, ...placeBox(geom, { ...b, w: (b.w * d) / d0 }) };

@@ -126,7 +126,7 @@ src-tauri/
 - 주는 월요일 날짜 문자열 `weekKey()` ("2026-12-07")로 구분한다.
 - 블록 위치는 그리드 높이 대비 **퍼센트**로 계산해서 창 크기가 바뀌어도 맞게 늘어나게 한다. 한 시간이 `MIN_HOUR_PX`(28px)보다 작아지면 `.week-scroll`이 스크롤된다.
 - 시간표 스티커는 `unit: "cell"`: x = `.day-cols` 너비 비율, y = 시각(소수), w = px. `geom.cols`(요일 열 상자, 스크롤 따라 움직임)·`hours`·`clip`(스크롤 중 보이는 범위)을 App이 잰다(스크롤 이벤트에도). 목록 스티커는 아래 px.
-- 스티커 좌표(목록): `unit: "px"`면 `area`(grid/list) 영역 왼쪽에서 x, 콘텐츠 영역(상·하단 바 사이) 위에서 y, 너비 w 모두 px (창 크기를 바꿔도 고정). `unit`이 없는 예전 스티커는 영역 너비 대비 x·w, 콘텐츠 높이 대비 y이고 그 보기가 화면에 나오면 `upgradeStickers`가 px로 바꾼다. App이 ResizeObserver로 `geom`을 재서 넘긴다. `view`(week/day)별로 따로 보인다 (`stickerView` = 보이는 보기. 접어도 같은 보기, 목록 스티커만 보임. 예전 "fold" 스티커는 불러올 때 `unfoldStickers`가 week로).
+- 스티커 좌표(목록): 시간표 위로 넘어가지 않는 목록 스티커는 `unit: "rel"`(x = 목록 너비 비율, y = 콘텐츠 높이 비율, w = px, 창 크기 따라 위치만 따라감, `insideList`). 넘어가면 `unit: "px"`:  `area`(grid/list) 영역 왼쪽에서 x, 콘텐츠 영역(상·하단 바 사이) 위에서 y, 너비 w 모두 px (창 크기를 바꿔도 고정). `unit`이 없는 예전 스티커는 영역 너비 대비 x·w, 콘텐츠 높이 대비 y이고 그 보기가 화면에 나오면 `upgradeStickers`가 px로 바꾼다. App이 ResizeObserver로 `geom`을 재서 넘긴다. `view`(week/day)별로 따로 보인다 (`stickerView` = 보이는 보기. 접어도 같은 보기, 목록 스티커만 보임. 예전 "fold" 스티커는 불러올 때 `unfoldStickers`가 week로).
 - 창 너비: 시간표 최소 너비(`GRID_MIN`)를 지키도록 목록 너비를 줄이고, 그래도 자리가 없으면 목록을 띠로 접어 보인다(`listSqueezed`, 저장값은 안 바꿈). 창 최소 크기는 `tauri.conf.json`의 260x320 하나뿐 (시간표 접기 때문에 작게).
 - 새 창 API를 쓰면 `src-tauri/capabilities/default.json`에 권한을 추가해야 한다 (안 하면 조용히 실패한다).
 - UI 문구는 한국어. 짧고 담백하게.
@@ -154,6 +154,7 @@ src-tauri/
 - **`setMinSize`를 실행 중에 부르면 이 창(테두리 없음·투명)은 상단 바로 끌어 옮기기가 안 된다.** 최소 크기는 `tauri.conf.json`에만 둔다. `setSize`는 괜찮다.
 - 테스트할 때 computer-use 클릭은 직후 포커스를 원래 앱으로 돌려놓아서 포커스 관련 동작을 확인할 수 없다. PowerShell `SetForegroundWindow`로 위젯을 앞으로 가져와 확인한다. 겹침 테스트용 창은 직접 만든 창만 쓰고, 사용자의 기존 창(메모장 등)은 절대 옮기거나 닫지 않는다.
 - 현재 바탕화면 층 모드는 Win+D(바탕화면 보기)에 같이 숨겨진다. 완전히 바탕화면에 붙이려면 WorkerW 방식이 필요하다 (로드맵 참고).
+- PowerShell 스크립트에서 변수 이름은 대소문자를 안 가린다. `param($H)`와 `$h = 창 핸들`이 같은 변수라 창 높이가 65535가 된 적 있음. 테스트 스크립트 변수 이름을 겹치지 않게.
 - PowerShell로 스크린샷을 찍을 때 DPI 인식을 켜지 않으면 좌표가 어긋나 잘린다.
 - 버튼에 기본 안쪽 여백(1px 6px)이 남아 있다. 너비를 줄인 아이콘 버튼은 `padding: 0`이 없으면 아이콘이 한쪽으로 밀린다.
 - 스크롤되는 목록(overflow auto) 안 버튼의 툴팁(`data-tip` ::after)이 목록 밖으로 넘치면 스크롤바가 생겨 줄이 좁아지고, 다시 배치되며 호버가 풀려 떨린다. 그런 목록엔 `scrollbar-gutter: stable`.

@@ -819,6 +819,7 @@ export default function App() {
             cx: (at ? at.x - origin.left : g.W / 2) + i * 16,
             cy: (at ? at.y - origin.top : g.H / 2) + i * 16,
             w: px,
+            aspect: size.h / size.w || 1,
           }),
           aspect: size.h / size.w || 1,
           rot: 0,

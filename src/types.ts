@@ -125,8 +125,10 @@ export interface Sticker {
    * "px" (7.13~, list stickers): x = px from the area's left edge, y = px from the content area's top, w = px, so a sticker
    * keeps its size and spot when the window is resized. Missing = fractions as described above (converted
    * to px the first time its view is shown).
+   * "rel" (7.25~, list stickers not reaching over the timetable): x = share of the list's width, y = share of the
+   * content height, w = px; the spot follows the list as the window is resized, the picture keeps its size.
    */
-  unit?: "px" | "cell";
+  unit?: "px" | "cell" | "rel";
   /**
    * The layout this sticker belongs to: week view or day view, each with its own stickers. Missing = week.
    * ("fold" was the folded list's own layout in 7.15–7.23; App moves those to the week view on load.)
