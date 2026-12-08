@@ -506,6 +506,19 @@ export function ThemePanel(props: Props) {
           </div>
           <div className="row">
             <span className="row-label">글자 테두리</span>
+            {/* One row (7.27): the color, then 자동 / 켜기 / 끄기. Picking a color turns the outline on;
+                자동 also puts the color back to the palette's. Off: the swatch is struck through. */}
+            <label
+              className={`color-pick color-pick-sm ${spec.outline === "off" ? "is-off" : ""}`}
+              data-tip="테두리색"
+              style={{ background: outlineNow }}
+            >
+              <input
+                type="color"
+                value={outlineNow.toLowerCase()}
+                onChange={(e) => onChange({ ...spec, outlineColor: e.target.value.toUpperCase(), outline: "on" })}
+              />
+            </label>
             {([
               [undefined, "자동", "잘 보이게 자동"],
               ["on", "켜기", "늘 테두리"],
@@ -513,34 +526,14 @@ export function ThemePanel(props: Props) {
             ] as const).map(([v, label, tip]) => (
               <button
                 key={label}
-                className={`toggle ${spec.outline === v ? "is-on" : ""}`}
-                onClick={() => onChange({ ...spec, outline: v })}
+                className={`toggle ${spec.outline === v && (v || !spec.outlineColor) ? "is-on" : ""}`}
+                onClick={() => onChange({ ...spec, outline: v, ...(v ? {} : { outlineColor: undefined }) })}
                 data-tip={tip}
               >
                 {label}
               </button>
             ))}
           </div>
-          {spec.outline !== "off" && (
-            <div className="row">
-              <span className="row-label">테두리색</span>
-              <label className="color-pick color-pick-sm" data-tip="테두리색" style={{ background: outlineNow }}>
-                {/* Picking a color means wanting to see it: the outline turns on */}
-                <input
-                  type="color"
-                  value={outlineNow.toLowerCase()}
-                  onChange={(e) => onChange({ ...spec, outlineColor: e.target.value.toUpperCase(), outline: "on" })}
-                />
-              </label>
-              <button
-                className={`toggle ${spec.outlineColor ? "" : "is-on"}`}
-                onClick={() => onChange({ ...spec, outlineColor: undefined })}
-                data-tip="잘 보이게 자동"
-              >
-                자동
-              </button>
-            </div>
-          )}
         </div>
           <div className="theme-section">
           <div className="section-head">

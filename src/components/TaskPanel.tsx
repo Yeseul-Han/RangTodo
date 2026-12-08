@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronRight, ListTodo, Plus, Repeat, X } from "lucide-react";
 import type { Task } from "../types";
 import { DAY_NAMES, formatTime } from "../lib/time";
-import { GROUP_LABELS, dayTodo, groupTasks, isDone, slotLabel, type GroupId } from "../lib/tasks";
+import { GROUP_LABELS, dayTodo, groupTasks, isDone, isPlaced, slotLabel, type GroupId } from "../lib/tasks";
 
 export const PANEL_MIN = 190;
 
@@ -43,8 +43,8 @@ export function TaskPanel(props: Props) {
   const resizeRef = useRef<{ pointerId: number; right: number } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  // Line the rows up (7.27): every time / day-and-time label gets the width of the longest one,
-  // so "목 오전 10:30" and "화 오전 9:30" end in the same place and the repeat icons stand in a column.
+  // Line the rows up (7.27): every time label gets the width of the longest one, so the days before them
+  // and the repeat icons stand in columns and the times end in the same place.
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return;
@@ -58,7 +58,7 @@ export function TaskPanel(props: Props) {
       });
       return w ? `${Math.ceil(w)}px` : "";
     };
-    for (const [v, sel] of [["--slot-w", ".task-slot"], ["--time-w", ".task-time"]] as const) {
+    for (const [v, sel] of [["--slot-w", ".slot-time"], ["--time-w", ".task-time"]] as const) {
       const w = widest(sel);
       if (list.style.getPropertyValue(v) !== w) list.style.setProperty(v, w);
     }
@@ -133,7 +133,19 @@ export function TaskPanel(props: Props) {
         {time && <span className="task-time">{t.slot ? formatTime(t.slot.start) : ""}</span>}
         <span className="task-title">{t.title}</span>
         {t.repeat && <Repeat size={11} className="task-repeat" aria-label="매주 반복" />}
-        {!time && t.slot && <span className="task-slot">{slotLabel(t, key, DAY_NAMES, formatTime)}</span>}
+        {!time && t.slot && (
+          // Day and time in their own columns (7.27): days line up on the left, times end on the right
+          <span className="task-slot">
+            {isPlaced(t, key) ? (
+              <>
+                <span className="slot-day">{DAY_NAMES[t.slot.day]}</span>
+                <span className="slot-time">{formatTime(t.slot.start)}</span>
+              </>
+            ) : (
+              slotLabel(t, key, DAY_NAMES, formatTime)
+            )}
+          </span>
+        )}
         {!locked && (
           <button className="task-del" aria-label="삭제" onClick={() => props.onDelete(t.id)}>
             <X size={12} />

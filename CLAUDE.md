@@ -140,13 +140,13 @@ src-tauri/
 - UI 문구는 한국어. 짧고 담백하게.
 - 스티커 편집 모드(`stickerMode`) 중에는 그리드와 할일 목록을 잠금처럼 막는다 (`locked || stickerMode`). Ctrl+Z/Y와 Delete는 스티커에 적용된다 (스티커는 할일과 따로 `useHistory`).
 - 스티커 레이어는 마우스를 받지 않는다(`pointer-events: none`). 편집은 편집 모드의 `StickerFrames`에서만 한다.
-- Alt를 누른 채면(`altHeld`, 키보드 또는 마우스 이벤트 altKey) 편집 모드가 아니어도 `StickerFrames`를 띄워 끌기·휠이 된다. 우클릭 메뉴는 편집 모드에서만.
+- Alt를 누르고 있으면(`altHeld`, 키보드 또는 마우스 이벤트 altKey) 스티커 편집 모드가 켜지고(`altModeRef`), 떼면 꺼진다(끌기 중이면 끝난 뒤). 버튼으로 켠 모드는 Alt와 상관없다. 우클릭 메뉴는 편집 모드에서만.
 - 스티커 편집 틀은 그리는 순서(`drawOrder`: 블록 뒤 → 앞)로 놓고, 누를 때 `pick`이 그 점에 실제로 그려진 맨 위 스티커를 고른다(투명 여백은 통과).
 - 엿보기: App의 `onPointerMove`가 마우스 아래 `.block`/`.task` 상자(`peekRect`)를 앞 `StickerLayer`에 넘기고, `covers()`가 그림 알파값(`alphaMask` 캐시)으로 실제로 덮는지 보고 투명하게(`PEEK_FADE`).
 - ~~잠금 상태(`locked`)일 때는 편집을 막는다~~ → 7.7에서 잠금 버튼을 없앴다. `App.tsx`의 `locked`는 항상 `false`인 상수로 남아 있다 (편집 막는 코드는 스티커 편집 모드 `stickerMode`와 함께 쓰이므로 유지). 오른쪽 아래 자리는 고정(📌) 버튼.
 - 대화상자·메뉴·패널 배경은 `--pop-bg`, 입력칸은 `--field-bg`. **새 스타일에도 반드시 정의한다** (팝에 빠져서 창이 투명하게 뜬 적 있음).
 - 버튼 설명은 `title` 대신 `data-tip="짧은 말"` (CSS 툴팁, 0.35초 뒤 표시). 한두 단어로 짧게. 여는 방향은 `lib/tooltips.ts`가 정하므로 CSS로 좌우를 고정하지 않는다(세로 방향만 CSS).
-- 할일 줄의 "요일 시간"(`.task-slot`)·하루 보기 시간(`.task-time`)은 TaskPanel이 가장 긴 글자 너비를 재서 `--slot-w`/`--time-w`로 맞춘다(오른쪽 정렬). 블록 시간은 `formatRangeParts` 두 조각(좁으면 줄바꿈).
+- 할일 줄의 "요일 시간"(`.task-slot` = `.slot-day` + `.slot-time`)은 시간 칸(`.slot-time`)을, 하루 보기 시간(`.task-time`)은 그 칸을 TaskPanel이 가장 긴 글자 너비로 재서 `--slot-w`/`--time-w`로 맞춘다(요일은 한 줄, 시간은 오른쪽 끝). 블록 시간은 `formatRangeParts` 두 조각(좁으면 줄바꿈).
 - 하루 보기는 항상 오늘(`dayIdx = todayIdx`). 접기: 접힌 창 = 목록 너비 + `FOLD_PAD`(최소 `FOLD_MIN_W`), 펼칠 땐 `wideWidth` + 접힌 상태에서 바뀐 너비.
 - 화면이 좁으면 `autoDay`: 주간을 골라도 하루 보기로 보여 준다(저장값 `viewPref`는 그대로). `view`는 실제로 보이는 보기.
 

@@ -950,10 +950,10 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // Alt alone (when the widget has focus): show sticker handles; letting go hides them again.
+  // Alt held (when the widget has focus) — see the sticker-mode effect below.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.key !== "Alt") return;
+      if (e.key !== "Alt" || e.repeat) return;
       e.preventDefault();
       setAltHeld(true);
     };
@@ -972,10 +972,26 @@ export default function App() {
       window.removeEventListener("blur", off);
     };
   }, []);
-  // A quick Alt-move leaves no selection behind
+  // Holding Alt = sticker mode (7.27): the same mode as the 스티커 button (bar, undo history, right-click menu),
+  // only for as long as Alt is down. Letting go ends it (after a drag in progress). A mode opened with the
+  // button is left alone.
+  const altModeRef = useRef(false);
   useEffect(() => {
-    if (!altHeld && !stickerMode && !stickerDraft && stickerSel) setStickerSel(null);
-  }, [altHeld, stickerMode, stickerDraft, stickerSel]);
+    if (altHeld && !stickerMode) {
+      altModeRef.current = true;
+      setStickerMode(true);
+      setSelectedId(null);
+      setOpenPanel(null);
+    } else if (!altHeld && altModeRef.current && !stickerDraft) {
+      altModeRef.current = false;
+      exitStickerMode();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [altHeld, stickerDraft]);
+  // Left some other way (완료 button): Alt no longer owns the mode
+  useEffect(() => {
+    if (!stickerMode) altModeRef.current = false;
+  }, [stickerMode]);
 
   // Suppress the webview's default right-click menu (Reload / Inspect) everywhere.
   useEffect(() => {

@@ -713,8 +713,8 @@ button {
 .task-repeat { flex: none; color: var(--c-sub); }
 .task-slot {
   flex: none;
-  /* TaskPanel measures the longest label: all end at the same place, the repeat icons line up */
-  min-width: var(--slot-w, auto);
+  display: flex;
+  gap: 0.4em;
   text-align: right;
   font-size: calc(10px * var(--fs, 1));
   font-variant-numeric: tabular-nums;
@@ -722,6 +722,8 @@ button {
   white-space: nowrap;
 }
 .group-missed .task-slot { color: var(--c-accent); }
+/* TaskPanel measures the longest time: every time ends at the same place, so days and repeat icons line up */
+.slot-time { min-width: var(--slot-w, auto); }
 .task-del { flex: none; width: 16px; height: 16px; display: grid; place-items: center; color: var(--c-sub); opacity: 0; border-radius: 4px; }
 .task:hover .task-del { opacity: 1; }
 .task-del:hover { color: #D9485F; }
@@ -1342,3 +1344,10 @@ button {
 :root [data-tip][data-tip-side="right"]:hover::after { left: 0; right: auto; }
 :root [data-tip][data-tip-side="left"]:hover::after { left: auto; right: 0; }
 :root [data-tip][data-tip-side]:hover::after { width: max-content; max-width: min(var(--tip-max, 200px), 220px); white-space: normal; }
+
+/* Outline off (7.27): the outline color swatch shows "none", a red slash on a blank square */
+.color-pick.is-off {
+  background:
+    linear-gradient(to top right, transparent calc(50% - 1px), #D9485F calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)),
+    var(--field-bg) !important;
+}
