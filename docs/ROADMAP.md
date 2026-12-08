@@ -5,7 +5,7 @@
 - **마지막 갱신**: 2026-12-08
 - **완료**: 1~6단계, 7단계(수면 시간대 표시만 남음), 7.5~7.38 사용자 요청 다듬기. 단계별 내용은 아래 체크리스트
 - **사용자에게 물어볼 것**: 없음 (12-08: 체크 원 같은 물체는 엄격한 대비 기준 필요 없음, 글자만 확실히)
-- **배포**: 12-08 사용자가 배포하기로 함. 0.1.0 설치 파일 빌드 완료 (`src-tauri/target/release/bundle/nsis/TimeTable_0.1.0_x64-setup.exe` 1.5MB, `msi/TimeTable_0.1.0_x64_ko-KR.msi`). 설치 화면 한국어. 코드 서명 없음 → 받는 사람은 SmartScreen "추가 정보 → 실행" 필요. 설치해 보기·올릴 곳은 사용자가 정함
+- **배포**: 12-08 사용자가 배포하기로 함. 0.1.0 설치 파일 빌드 완료 (`src-tauri/target/release/bundle/nsis/TimeTable_0.1.0_x64-setup.exe` 1.5MB, `msi/TimeTable_0.1.0_x64_ko-KR.msi`). 설치 화면 한국어. 코드 서명 없음 → 받는 사람은 SmartScreen "추가 정보 → 실행" 필요. 설치해 보기는 사용자가. 소스는 GitHub private 저장소에 백업(12-08), README를 포트폴리오용으로 씀. 다음: 배포용 공개 저장소 + Releases (사용자가 "다음에")
 - **다음 작업**: 7단계 남은 것 — 수면 시간대 표시. 그다음 "나중에 고려" 항목 (WorkerW 바탕화면 고정, 잠금 시 클릭 통과)
 - **메모**:
   - 첫 실행 시 `src/sampleData.ts` 예시 할일이 들어감. 이후엔 `%APPDATA%\com.timetable.widget\state.json`에서 불러옴 (직전 저장본은 `state.backup.json`).
