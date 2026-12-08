@@ -160,7 +160,7 @@ src-tauri/
 - 윈도우 아크릴 효과(`setEffects`)는 쓰지 않는다. 창이 포커스를 잃으면 회색 불투명으로 바뀌어서 "클릭 안 할 때 반투명" 요구와 반대가 된다. 투명도는 CSS `--panel-bg`(평소) / `--panel-bg-focus`(클릭해서 쓰는 중)로 만든다.
 - 포커스 감지: Tauri `onFocusChanged`와 웹뷰의 focus/blur 이벤트 둘 다 윈도우에서 믿을 수 없다. `App.tsx`는 네이티브 창 포커스 또는 `document.hasFocus()`를 클릭 때마다, 그리고 300ms마다 확인한다.
 - 고정 안 된 상태에서 클릭하면 바탕화면 층을 벗어나 맨 앞으로 오고(`setAlwaysOnTop(true→false)` 토글이 실제로 앞으로 올리는 방법), 포커스를 잃으면 다시 바탕화면 층으로 내려간다.
-- Vite HMR로 `Stickers.tsx`가 다시 로드되면 이미지 URL 캐시가 비어 스티커가 안 보일 수 있다. 위젯에서 F5로 새로고침하면 돌아온다 (실제 사용엔 영향 없음).
+- Vite HMR로 `Stickers.tsx`(또는 그게 import하는 모듈)가 다시 로드되면 이미지 URL 캐시가 새로 비어 스티커가 빈 상자로 남았다 (사용자가 "스티커가 자꾸 사라진다"고 느낀 원인, 개발 모드만). 12-08부터 `useStickerUrls`가 "캐시에 없는 파일" 목록을 키로 써서 스스로 다시 읽는다. 스티커가 안 보이면 CDP로 `.sticker` 안에 `<img>`가 있는지부터 본다(없으면 URL 캐시, 있으면 위치·보기·숨김 조건).
 - **window-state 플러그인의 `save_window_state`를 별도 스레드에서 부르면 창 크기를 바꾸는 중에 교착(응답 없음)이 생긴다.** 플러그인 잠금을 쥔 채 메인 스레드에 창 크기를 묻는데, 메인 스레드는 플러그인의 Resized 처리에서 같은 잠금을 기다린다. 반드시 `run_on_main_thread` 안에서 부른다.
 - 블록 안 요소를 블록 너비로 바꾸는 건 CSS 컨테이너 쿼리(`.block { container-type: inline-size }`)로 한다. 컨테이너 자신은 못 바꾸므로 `.block-fill` 같은 자식을 둔다.
 - **`setMinSize`를 실행 중에 부르면 이 창(테두리 없음·투명)은 상단 바로 끌어 옮기기가 안 된다.** 최소 크기는 `tauri.conf.json`에만 둔다. `setSize`는 괜찮다.

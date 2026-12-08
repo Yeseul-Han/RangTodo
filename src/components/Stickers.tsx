@@ -13,28 +13,35 @@ export function seedStickerUrl(file: string, url: string) {
   urlCache.set(file, url);
 }
 
-/** Object URLs for sticker files, loaded from the app's stickers folder on demand. */
+/**
+ * Object URLs for sticker files, loaded from the app's stickers folder on demand.
+ * Keyed on the files still missing from the cache, not on all files: when a dev hot reload replaces this
+ * module the cache starts empty, the key changes, and the images load again (12-08: before, stickers stayed
+ * as empty boxes until F5). A load that finishes after its effect re-ran still re-renders while mounted.
+ */
 export function useStickerUrls(files: string[]): Record<string, string> {
   const [, bump] = useState(0);
-  const key = files.join("|");
+  const mounted = useRef(true);
   useEffect(() => {
-    let alive = true;
-    for (const f of files) {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const missing = files.filter((f) => !urlCache.has(f)).join("|");
+  useEffect(() => {
+    for (const f of missing ? missing.split("|") : []) {
       if (urlCache.has(f) || pending.has(f)) continue;
       const p = readStickerUrl(f);
       pending.set(f, p);
       p.then((url) => {
         urlCache.set(f, url);
-        if (alive) bump((n) => n + 1);
+        if (mounted.current) bump((n) => n + 1);
       })
         .catch((e) => console.error("sticker load failed", f, e))
         .finally(() => pending.delete(f));
     }
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [missing]);
   return Object.fromEntries(files.filter((f) => urlCache.has(f)).map((f) => [f, urlCache.get(f)!]));
 }
 
