@@ -89,16 +89,15 @@ export const GLASS_THEME: ThemeSpec = presetSpec(STYLE_PRESETS.glass[0], "glass"
 export const PAPER_THEME: ThemeSpec = presetSpec(STYLE_PRESETS.paper[1], "paper");
 
 /**
- * Contrast targets per style (WCAG: text ≥ 4.5, UI parts like check circles ≥ 3 — every style must meet these).
+ * Contrast targets per style. Every letter must meet WCAG text contrast (≥ 4.5) in every style.
  * - text / sub: main and secondary text. Glass sits over any wallpaper, so it asks for more.
- * - ink: colored check circles and block lines against what they sit on. Grays always get 3.5;
- *   this is the floor for colored ones. 노트 (pastel notes on pale paper) needs the full 3 (12-08:
- *   its pastel circles vanished); the others keep 1.4 so yellow stays yellow (7.22 decision).
+ * - ink: colored check circles and block lines (objects, not letters: no strict rule, 12-08).
+ *   Grays always get 3.5; colored ones only 1.4 so yellow stays yellow (7.22 decision).
  */
 const CONTRAST: Record<ThemeStyle, { text: number; sub: number; ink: number }> = {
   glass: { text: 15, sub: 8, ink: 1.4 },
   paper: { text: 13, sub: 7, ink: 1.4 },
-  diary: { text: 13, sub: 7, ink: 3 },
+  diary: { text: 13, sub: 7, ink: 1.4 },
   pop: { text: 9, sub: 4.5, ink: 1.4 },
 };
 /** The accent is also text (today's date, links), so it gets the text minimum */

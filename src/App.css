@@ -91,7 +91,7 @@
   color: var(--bt);
   box-shadow: 2px 2px 0 var(--c-text);
 }
-:root[data-style="pop"] .block .block-time { color: inherit; opacity: 0.8; }
+:root[data-style="pop"] .block .block-time { color: inherit; }
 :root[data-style="pop"] .block .check { border-color: var(--bt); }
 :root[data-style="pop"] .block .check.is-on { background: var(--bt); color: var(--bc); }
 
@@ -108,6 +108,9 @@ html, body, #root {
   color: var(--c-text);
   user-select: none;
 }
+
+/* The browser's default placeholder gray is ~2.3:1; hints are letters too (12-08) */
+::placeholder { color: var(--c-sub); opacity: 1; }
 
 button {
   font: inherit;
@@ -684,7 +687,7 @@ button {
   color: var(--c-sub);
 }
 .group-missed .group-head { color: var(--c-accent); }
-.group-count { font-weight: 400; opacity: 0.7; }
+.group-count { font-weight: 400; } /* no fading: letters keep their contrast (12-08) */
 .group-action { margin-left: auto; font-size: calc(11px * var(--fs, 1)); font-weight: 400; color: var(--c-sub); padding: 0 4px; }
 .group-action:hover { color: var(--c-text); }
 

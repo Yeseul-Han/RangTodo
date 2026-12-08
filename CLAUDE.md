@@ -111,8 +111,8 @@ src-tauri/
 - **색은 컴포넌트에 하드코딩하지 않는다.** 모든 색은 CSS 변수로만 쓴다.
   - 팔레트 변수: `--c-text`, `--c-sub`, `--c-accent`, `--c-surface`, `--b0`~`--b3`(블록 색). `themes.ts`의 `applyTheme()`가 설정한다.
   - 테마는 `ThemeSpec`(스타일 + 색 4개)으로 저장하고, 글자·강조·바탕색은 `resolvePalette()`가 매번 계산한다. 내장 프리셋만 `text`/`accent`를 직접 지정할 수 있고(그래도 대비 미달이면 밀어 올림), 사용자가 색을 바꾸면 지정값은 빠진다.
-  - **접근성 (WCAG AA, 사용자 요청 2026-12-08)**: 모든 스타일·팔레트에서 글자는 실제 바탕 대비 **4.5 이상**, 체크 원·선 같은 UI 부품과 큰 글자는 **3 이상**. 목표는 `themes.ts` `CONTRAST`(스타일별 text/sub/ink)와 `ACCENT_CONTRAST`(강조색도 글자로 쓰이므로 4.5). "실제 바탕"을 잘 잡을 것: 노트 블록은 바탕(surface)이 아니라 포스트잇 색(`NOTE_PAPER`에 블록 색 62%) 중 가장 어두운 것 기준. 흐리게 하는 효과(opacity)도 글자 대비를 깎으니 계산에 넣는다(지난 일 블록 0.8).
-  - **새 스타일·팔레트를 넣으면** 브라우저 미리보기 콘솔에서 `import("/src/themes.ts")`로 모든 프리셋의 `resolvePalette` 결과를 돌려 글자·보조·강조·체크 원(listInk) 대비를 숫자로 확인한다. 눈으로만 보지 않는다.
+  - **글자 대비 (WCAG AA, 사용자 요청 2026-12-08)**: 모든 스타일·팔레트에서 **글자라면 전부**(보조 글자, 개수, 입력칸 안내 문구 포함) 실제 바탕 대비 **4.5 이상**. 체크 원·선 같은 물체는 엄격한 기준 없음(`CONTRAST.ink` 1.4, 회색만 3.5). 목표는 `themes.ts` `CONTRAST`(스타일별 text/sub/ink)와 `ACCENT_CONTRAST`(강조색도 글자로 쓰이므로 4.5). 글자에 `opacity`를 걸어 흐리게 하지 않는다(대비가 깎임) — 연하게 하려면 `--c-sub`를 쓴다. 비활성(disabled) 버튼만 예외. "실제 바탕"을 잘 잡을 것: 노트 블록은 바탕(surface)이 아니라 포스트잇 색(`NOTE_PAPER`에 블록 색 62%) 중 가장 어두운 것 기준. 흐리게 하는 효과(opacity)도 글자 대비를 깎으니 계산에 넣는다(지난 일 블록 0.8).
+  - **새 스타일·팔레트를 넣으면** 브라우저 미리보기 콘솔에서 `import("/src/themes.ts")`로 모든 프리셋의 `resolvePalette` 결과를 돌려 글자·보조·강조 대비를 숫자로 확인한다. 눈으로만 보지 않는다.
   - 위젯 뒤 화면 맞춤: 투명도 < 0.9·사진 없음·글자색 자동이면 App이 2초마다 `sample_behind`로 화면을 재서(`readUnder`, 블록·패널 등 불투명한 부분 칸은 뺌) `Under{tone, busy}`를 `applyTheme(spec, under)`에 넘긴다. `resolvePalette`의 `backdrop`이 그 색이 된다. 휘도 차 0.04 미만은 무시(깜빡임 방지).
   - 글자 크기(`ThemeSpec.fontScale`): `.widget > header/main/footer`에 `zoom: var(--zoom)`, 그 안은 `--fs: 1`. 팝업(.panel·.menu 등, 화면 좌표로 놓임)은 확대하지 않고 `font-size: calc(Npx * var(--fs, 1))`로 글자만 키운다. **새 font-size도 이렇게 쓴다.** App의 레이아웃 계산(`winW`)은 화면 너비 / zoom, 창 크기를 정할 땐 × zoom. 확대된 영역 안에서 마우스 px로 크기를 계산하면 `uiZoom()`으로 나눈다.
   - 모서리: `ThemeSpec.radius` px(0~40, 0 = 네모). `--radius`(창), `--ctl-radius`(버튼·입력칸, 조금 작게), `--block-r`(블록). 새 둥근 요소는 App.css의 `--ctl-radius` 목록에 넣는다.
