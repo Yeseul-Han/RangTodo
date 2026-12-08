@@ -35,9 +35,14 @@ export function formatTime(h: number) {
 
 /** "15:00 – 16:00", or "오후 3:00 – 4:00" (the 오전/오후 is not repeated when it stays the same) */
 export function formatRange(a: number, b: number) {
-  if (!clock12) return `${formatHHMM(a)} – ${formatHHMM(b)}`;
+  return formatRangeParts(a, b).join(" ");
+}
+
+/** The two halves of a range, ["오전 9:30", "– 10:30"], so a narrow block can break the line between them */
+export function formatRangeParts(a: number, b: number): [string, string] {
+  if (!clock12) return [formatHHMM(a), `– ${formatHHMM(b)}`];
   const end = formatTime(b);
-  return `${formatTime(a)} – ${half(split(a).hh) === half(split(b).hh) ? end.slice(3) : end}`;
+  return [formatTime(a), `– ${half(split(a).hh) === half(split(b).hh) ? end.slice(3) : end}`];
 }
 
 /** Hour ruler label: "09", or { half: "오후" (only at the first row and at noon/midnight), num: "3" } */

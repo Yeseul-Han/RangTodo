@@ -1066,7 +1066,7 @@ export default function App() {
           <span className="tool-group" data-tour="look">
           <button
             className={`icon-btn ${openPanel === "theme" ? "is-on" : ""}`}
-            data-tip="테마"
+            data-tip="꾸미기"
             data-theme-toggle
             onClick={() => togglePanel("theme")}
           >

@@ -20,9 +20,9 @@ export interface StyleInfo {
 
 export const STYLES: StyleInfo[] = [
   // id "paper" is the plain style, named 기본 since 7.26 (the id stays so saved themes keep working)
-  { id: "paper", name: "기본", tip: "깔끔한 단색 바탕. 글이 가장 잘 보여요" },
-  { id: "glass", name: "유리", tip: "투명한 유리판. 바탕화면 위젯 모드에 추천" },
-  { id: "diary", name: "종이", tip: "종이 다이어리처럼. 줄 노트에 포스트잇 블록" },
+  { id: "paper", name: "기본", tip: "깔끔한 단색 바탕과 또렷한 글자" },
+  { id: "glass", name: "유리", tip: "비치는 유리판과 가는 선" },
+  { id: "diary", name: "노트", tip: "줄노트와 포스트잇 블록" },
   { id: "pop", name: "팝", tip: "선명한 색 블록과 굵은 테두리" },
 ];
 
@@ -82,7 +82,10 @@ export function presetSpec(p: PalettePreset, style: ThemeStyle): ThemeSpec {
   return { style, colors: [...p.colors], bg: p.bg, text: p.text, accent: p.accent, presetId: p.id };
 }
 
-export const DEFAULT_THEME: ThemeSpec = presetSpec(STYLE_PRESETS.glass[0], "glass");
+/** First run (7.27: "기본" style; was glass) */
+export const DEFAULT_THEME: ThemeSpec = presetSpec(STYLE_PRESETS.paper[0], "paper");
+/** What old saves (v3) without a paper theme meant: glass */
+export const GLASS_THEME: ThemeSpec = presetSpec(STYLE_PRESETS.glass[0], "glass");
 export const PAPER_THEME: ThemeSpec = presetSpec(STYLE_PRESETS.paper[1], "paper");
 
 /** Contrast targets per style. Glass sits over any wallpaper, so it asks for more. */
@@ -175,7 +178,7 @@ export function resolvePalette(spec: ThemeSpec, under?: Under): Palette {
   // A busy desktop behind (light and dark patches) also gets the outline: one color can't read on both.
   // Outline color from the palette (7.23): its darkest color under light text, its lightest under dark text,
   // pushed until it stands apart from the text
-  const outlineColor = ensureContrast(isDark(text) ? lightest : darkest, text, 4.5);
+  const outlineColor = spec.outlineColor ?? ensureContrast(isDark(text) ? lightest : darkest, text, 4.5);
   const needed = contrast(text, backdrop) < (spec.textColor ? 4.5 : 7) || (under?.busy && !spec.image);
   const halo = spec.outline === "off" ? null : spec.outline === "on" || needed ? outlineColor : null;
 
@@ -188,14 +191,14 @@ export const DEFAULT_IDLE: Record<ThemeStyle, number> = { glass: 0.3, paper: 1, 
 export const opacityOf = (spec: ThemeSpec) => spec.idle ?? DEFAULT_IDLE[spec.style];
 /** Sheet color over a background picture, so text stays readable */
 export const DEFAULT_VEIL = 0.3;
-/** Default corner radius (px) per style. Glass defaults to square corners. */
-export const DEFAULT_RADIUS: Record<ThemeStyle, number> = { glass: 0, paper: 16, diary: 6, pop: 16 };
+/** Default corner radius (px) per style. Glass and 노트 (7.27) default to square corners. */
+export const DEFAULT_RADIUS: Record<ThemeStyle, number> = { glass: 0, paper: 16, diary: 0, pop: 16 };
 /** Largest corner radius on the slider */
 export const MAX_RADIUS = 40;
 /** Corner radius in px (the slider's value) */
 export const radiusOf = (spec: ThemeSpec) => spec.radius ?? DEFAULT_RADIUS[spec.style];
-/** Text size range (1 = normal) */
-export const FONT_SCALE = { min: 0.85, max: 1.5 };
+/** Text size range (1 = normal); the − / + buttons step 10% (7.27) */
+export const FONT_SCALE = { min: 0.8, max: 1.5, step: 0.1 };
 export const fontScaleOf = (spec: ThemeSpec) => spec.fontScale ?? 1;
 /** The zoom of the widget's bars and content right now (screen px = CSS px × zoom inside them) */
 export const uiZoom = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--zoom")) || 1;

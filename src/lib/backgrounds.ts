@@ -291,10 +291,18 @@ export const BG_PRESETS: BackgroundPreset[] = [
         [1, "#5E8A5E"],
       ]);
       glow(c, w * 0.75, h * 0.05, h * 0.6, "#FFF7D6", 0.6);
-      treeRow(c, w, rnd, h * 0.6, h * 0.2, 26, "#A8C7A1");
-      treeRow(c, w, rnd, h * 0.7, h * 0.24, 34, "#86AD80");
-      treeRow(c, w, rnd, h * 0.82, h * 0.3, 46, "#628F63");
-      treeRow(c, w, rnd, h * 0.96, h * 0.36, 62, "#40694A");
+      // Soft focus (7.27: sharp tree tips looked harsh): the far rows the most blurred, like haze
+      const rows: [number, number, number, string, number][] = [
+        [0.6, 0.2, 26, "#A8C7A1", 9],
+        [0.7, 0.24, 34, "#86AD80", 6],
+        [0.82, 0.3, 46, "#628F63", 4],
+        [0.96, 0.36, 62, "#40694A", 3],
+      ];
+      for (const [y, th, n, col, blur] of rows) {
+        c.filter = `blur(${blur}px)`;
+        treeRow(c, w, rnd, h * y, h * th, n, col);
+      }
+      c.filter = "none";
     },
   },
 ];

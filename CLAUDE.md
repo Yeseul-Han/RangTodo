@@ -39,6 +39,7 @@ npm run tauri build    # 설치 파일(.exe/.msi) 생성
 ```
 
 작업 후에는 최소한 `npm run build` 가 통과하는지 확인한다. 화면 변경은 앱을 실행해 확인한다.
+- **화면 검수 때 꼭 볼 것 (사용자 당부)**: 접힌 창(약 300px)처럼 좁은 창, 오전/오후 표시, 글자 크기 키움에서 글자·툴팁·탭 이름이 잘리거나 넘치지 않는지. 버튼마다 툴팁을 올려 보고, 목록 줄의 정렬(아이콘·시간이 한 줄로 서는지)도 본다. 새 기본 스타일·팔레트면 모든 스타일에서 본다.
 - **테스트 도구는 [scripts/dev/](scripts/dev/README.md)에 있다** (캡처 `snap.ps1`, 자르기 `crop.ps1`, 흰 창 `whitebg.ps1`, 크기 `resize.ps1`, 최소화 확인 `winstate.ps1`, CDP `cdp/eval.mjs`·`drag.mjs`·`hover.mjs`). 스크래치패드에 새로 만들지 말고 이걸 쓰고, 고치거나 새로 만들면 여기에 둔다.
 - 스크린샷만 필요하면: `scripts/dev/snap.ps1` (PowerShell + System.Drawing, `SetProcessDPIAware` 호출 후 창 제목 "TimeTable"로 찾기).
 - 드래그 같은 상호작용 테스트는 computer-use 도구로 한다. `request_access`에 앱 이름 `timetable.exe`를 넘겨야 한다 ("TimeTable"은 못 찾음). 위젯이 4K 모니터에서 작게 보이므로 `zoom`으로 확대해서 좌표를 계산한다. 드래그는 `left_mouse_down` → `mouse_move` 여러 번 → `left_mouse_up`.
@@ -58,7 +59,7 @@ src/
                           목록→그리드 끌어놓기, 편집 창·메뉴·패널 열기. 상단 바와 하단 바도 여기
   App.css                 모든 스타일. 테마 레이어 → 기본 → 위젯 틀 → 그리드 → 편집 상호작용 → 할일 패널 → 대화상자 → 메뉴 → 반짝임
   types.ts                Task, Slot, Block, ThemeSpec, ThemeSlot, Sticker, Palette, GridSettings 타입
-  themes.ts               스타일 목록(STYLES: 기본(id "paper")·유리·종이(id "diary", 다이어리)·팝, 설명), 스타일별 팔레트(STYLE_PRESETS, 첫 번째가 기본),
+  themes.ts               스타일 목록(STYLES: 기본(id "paper")·유리·노트(id "diary", 줄노트·포스트잇)·팝, 설명), 스타일별 팔레트(STYLE_PRESETS, 첫 번째가 기본),
                           4색 → 전체 팔레트 계산(resolvePalette, 스타일별 대비 목표 TEXT_CONTRAST), applyTheme(), opacityOf, isRounded
   sampleData.ts           첫 실행 때만 쓰는 예시 할일
   components/
@@ -79,8 +80,9 @@ src/
     Toast.tsx             토스트 알림(useToast + Toast, 하단 가운데에 잠깐), 이름 바꾸기 칸(RenameableName: 더블클릭·우클릭)
     Tutorial.tsx          사용법 투어 (CSS 선택자로 요소를 찾아 스포트라이트, 카드는 placeCard로 그 옆에. 첫 실행 때 한 번 + 설정에서)
     TimeInput.tsx         24시간 시간 입력칸 (normalizeTime)
-    ThemePanel.tsx        테마 패널 (탭: 색 / 배경 / 글자 / 내 테마 — THEME_TABS. 스타일, 팔레트 프리셋, 색 직접 고르기, 글자색·배경색·투명도·모서리 슬라이더, 배경 사진,
-                          글꼴 검색(누르면 추천)·글자 크기, 맨 아래 내 테마: 최근 3개 + "전체" 목록 창, 최대 30개, 이름 바꾸기)
+    ThemePanel.tsx        꾸미기 패널 (탭: 테마 / 배경 / 글자 / 테마 보관함 — THEME_TABS, 내부 id color/back/text/mine. 테마: 스타일·팔레트·색 직접 고르기·배경색·투명도·모서리,
+                          배경: 배경색·사진·가림·초기화, 글자: 글자색·테두리(자동/켜기/끄기)·테두리색·글꼴 검색·크기 −/+(10%)·초기화,
+                          테마 보관함: 최근 3개 + "전체" 목록 창, 최대 30개, 이름 바꾸기)
   hooks/
     useHistory.ts         실행 취소/다시 실행이 되는 상태
   lib/
@@ -88,6 +90,7 @@ src/
                           normalizeTime(오전/오후·am/pm도), parseTime, snapTo, mondayOf, DAY_NAMES). App이 렌더마다 setClock12 호출
     layout.ts             겹치는 블록 나란히 배치 계산
     fonts.ts              추천 글꼴, 설치 여부 확인(fontInstalled: 캔버스 너비 비교), listFonts(Rust list_fonts + 확인)
+    tooltips.ts           data-tip 툴팁 방향: 마우스를 올릴 때 너비를 재서 창·패널 안에 들어가는 쪽으로(data-tip-side, --tip-max). main.tsx에서 설치
     basicStickers.ts      기본 스티커 (테이프·별·하트 등 캔버스로 그려 PNG File로, 색은 고른 대로)
     backgrounds.ts        배경 사진: 기본 사진(BG_PRESETS: 실사 src + credit, 또는 캔버스로 그림), useImageUrl, 평균색(averageColor)
     color.ts              색 계산 (HEX↔RGB↔HSL, 섞기, WCAG 대비, darkenUntil, Colorhunt 링크·색 코드 파싱)
@@ -113,12 +116,12 @@ src-tauri/
   - 모서리: `ThemeSpec.radius` px(0~40, 0 = 네모). `--radius`(창), `--ctl-radius`(버튼·입력칸·블록, 조금 작게). 새 둥근 요소는 App.css의 `--ctl-radius` 목록에 넣는다.
   - 사용자 지정 값: `--idle`(배경 불투명도, 테마 패널에서 조절, 모든 스타일. 유리 기본 30%, CSS엔 최소 1%), `ThemeSpec.textColor`(사용자 글자색, 대비 보정 없이 그대로), `--radius`, `--font`, `--c-on-accent`도 `applyTheme()`가 설정한다. 0.75 미만이면 위젯에 `is-sheer`(글자 테두리).
   - 구조 변수: `--panel-bg`, `--line`, `--block-bg` 등. `App.css`에서 `:root[data-style="glass|paper"]`별로 팔레트 변수를 조합해 정의한다.
-  - 스타일 id와 화면 이름이 다르다: `paper` = "기본", `diary` = "종이"(줄 노트 + 포스트잇 블록, 바인더 구멍은 `.widget::before`). 저장된 테마 때문에 id는 바꾸지 않는다.
+  - 스타일 id와 화면 이름이 다르다: `paper` = "기본"(첫 실행 기본, `DEFAULT_THEME`), `diary` = "노트"(7.26엔 "종이". 줄 노트 + 포스트잇 블록, 바인더 구멍은 `.widget::before`, 기본 모서리 0). 저장된 테마 때문에 id는 바꾸지 않는다.
   - 체크 원 "톡" 애니메이션은 CSS가 아니라 App `toggleDone`의 `element.animate` (CSS animation은 다시 그려질 때마다 재생돼서 보기 전환 때 튀었음).
   - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입, `STYLES`, `STYLE_PRESETS`, `DEFAULT_IDLE`/`DEFAULT_RADIUS`, `TEXT_CONTRAST`에 넣고, `--pop-bg` 정의 목록(`:root[data-style="paper"], [diary], [pop]`)에도 넣고 `App.css`에 `:root[data-style="..."]` 블록을 추가한다.
-  - 글자색은 세 벌: `--c-text/--c-sub`(위젯 위, 사진+가림 기준 `backdrop`), `--pop-text/--pop-sub`(팝업·입력칸·툴팁, 배경색 기준), `--block-text/--block-sub`(블록 안). 팝업류는 App.css에서 `--c-text`를 `--pop-text`로 덮어쓴다. **새 팝업 요소를 만들면 그 목록(.panel, .dialog, .menu, .field …)에 넣는다.** 대비가 모자라면 `data-halo`로 글자 테두리. `ThemeSpec.outline`("on"/"off", 없으면 자동)이 이를 덮어쓰고 `data-outline="off"`면 은은한 빛도 끈다. 테두리 색은 팔레트의 가장 어두운/밝은 색.
+  - 글자색은 세 벌: `--c-text/--c-sub`(위젯 위, 사진+가림 기준 `backdrop`), `--pop-text/--pop-sub`(팝업·입력칸·툴팁, 배경색 기준), `--block-text/--block-sub`(블록 안). 팝업류는 App.css에서 `--c-text`를 `--pop-text`로 덮어쓴다. **새 팝업 요소를 만들면 그 목록(.panel, .dialog, .menu, .field …)에 넣는다.** 대비가 모자라면 `data-halo`로 글자 테두리. `ThemeSpec.outline`("on"/"off", 없으면 자동)이 이를 덮어쓰고 `data-outline="off"`면 은은한 빛도 끈다. 테두리 색은 `ThemeSpec.outlineColor`(사용자가 고르면 outline도 "on"), 없으면 팔레트의 가장 어두운/밝은 색.
   - 팝 스타일 블록 글자색은 `--b0-on`~`--b3-on`(블록 색 위에서 흰색/검정 중 대비 좋은 쪽).
-  - 체크 원·블록 왼쪽 줄은 `--bk`(목록 = `--bN-w`, 블록 = `--bN-k`, 무채색만 대비 3.5로 밈)와 체크 표시색 `--bk-on`. 블록 채우기(팝·종이)는 계속 `--bc`.
+  - 체크 원·블록 왼쪽 줄은 `--bk`(목록 = `--bN-w`, 블록 = `--bN-k`, 무채색만 대비 3.5로 밈)와 체크 표시색 `--bk-on`. 블록 채우기(팝·노트)는 계속 `--bc`.
   - `--btn-bg`(버튼·칩·호버 바탕): 유리·투명 위젯에선 글자색 덧칠, 팝업 안은 팝업 글자색 기준으로 다시 정의.
 - **시간 표시**: 화면에는 `formatTime`/`formatRange`, 입력칸 값·저장에는 `formatHHMM`(항상 "HH:MM"). `GridSettings.clock12`가 오전/오후 표시.
 - **배경 사진**: `ThemeSpec.image` = "preset:<id>" 또는 스티커 폴더 파일 이름, `imageVeil` = 바탕색 덮기. `.widget-bg`(App)가 그리고 투명도(`--idle`)를 따른다. 파일 정리(prune) 때 테마·내 테마의 사진 파일도 남긴다.
@@ -142,7 +145,8 @@ src-tauri/
 - 엿보기: App의 `onPointerMove`가 마우스 아래 `.block`/`.task` 상자(`peekRect`)를 앞 `StickerLayer`에 넘기고, `covers()`가 그림 알파값(`alphaMask` 캐시)으로 실제로 덮는지 보고 투명하게(`PEEK_FADE`).
 - ~~잠금 상태(`locked`)일 때는 편집을 막는다~~ → 7.7에서 잠금 버튼을 없앴다. `App.tsx`의 `locked`는 항상 `false`인 상수로 남아 있다 (편집 막는 코드는 스티커 편집 모드 `stickerMode`와 함께 쓰이므로 유지). 오른쪽 아래 자리는 고정(📌) 버튼.
 - 대화상자·메뉴·패널 배경은 `--pop-bg`, 입력칸은 `--field-bg`. **새 스타일에도 반드시 정의한다** (팝에 빠져서 창이 투명하게 뜬 적 있음).
-- 버튼 설명은 `title` 대신 `data-tip="짧은 말"` (CSS 툴팁, 0.35초 뒤 표시). 한두 단어로 짧게.
+- 버튼 설명은 `title` 대신 `data-tip="짧은 말"` (CSS 툴팁, 0.35초 뒤 표시). 한두 단어로 짧게. 여는 방향은 `lib/tooltips.ts`가 정하므로 CSS로 좌우를 고정하지 않는다(세로 방향만 CSS).
+- 할일 줄의 "요일 시간"(`.task-slot`)·하루 보기 시간(`.task-time`)은 TaskPanel이 가장 긴 글자 너비를 재서 `--slot-w`/`--time-w`로 맞춘다(오른쪽 정렬). 블록 시간은 `formatRangeParts` 두 조각(좁으면 줄바꿈).
 - 하루 보기는 항상 오늘(`dayIdx = todayIdx`). 접기: 접힌 창 = 목록 너비 + `FOLD_PAD`(최소 `FOLD_MIN_W`), 펼칠 땐 `wideWidth` + 접힌 상태에서 바뀐 너비.
 - 화면이 좁으면 `autoDay`: 주간을 골라도 하루 보기로 보여 준다(저장값 `viewPref`는 그대로). `view`는 실제로 보이는 보기.
 

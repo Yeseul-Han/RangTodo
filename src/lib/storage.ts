@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Block, GridSettings, Sticker, Task, ThemeSlot, ThemeSpec } from "../types";
-import { DEFAULT_THEME, PAPER_THEME } from "../themes";
+import { GLASS_THEME, PAPER_THEME } from "../themes";
 import { weekKey } from "./tasks";
 
 export type ViewMode = "week" | "day";
@@ -95,7 +95,7 @@ function migrate(raw: Record<string, unknown>): Partial<SavedState> {
   }
   if (data.version === 3) {
     const { themeId, ...rest } = data;
-    data = { ...rest, version: 4, theme: themeId === "paper-default" ? PAPER_THEME : DEFAULT_THEME, themeSlots: [] };
+    data = { ...rest, version: 4, theme: themeId === "paper-default" ? PAPER_THEME : GLASS_THEME, themeSlots: [] };
   }
   if (data.version === 4) {
     data = { ...data, version: 5, stickers: [] };

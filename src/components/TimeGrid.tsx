@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Check } from "lucide-react";
 import type { Block, DayIndex, GridSettings } from "../types";
-import { DAY_NAMES, clamp, formatRange, formatTime, hourLabel, snapTo } from "../lib/time";
+import { DAY_NAMES, clamp, formatRange, formatRangeParts, formatTime, hourLabel, snapTo } from "../lib/time";
 import { layoutDay } from "../lib/layout";
 import type { GridItem } from "../lib/tasks";
 
@@ -340,7 +340,10 @@ export function TimeGrid(props: Props) {
                     >
                       <div className="block-title">{b.title || "새 할일"}</div>
                       <div className="block-time">
-                        {formatRange(b.start, b.end)}
+                        {/* Two pieces: a narrow block breaks the line between them instead of cutting the time off */}
+                        {formatRangeParts(b.start, b.end).map((t, i) => (
+                          <span key={i}>{t}</span>
+                        ))}
                       </div>
                       {showMemo && b.memo && <div className="block-memo">{b.memo}</div>}
                       {/* Too narrow for text (CSS container query): first letter + check, centered */}

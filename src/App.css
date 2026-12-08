@@ -34,7 +34,7 @@
   --block-radius: 0;
 }
 
-/* Diary (종이, 7.26): a ruled paper diary. Lines in the pen's ink (accent), today marked with a highlighter,
+/* Diary (노트, 7.26; was named 종이): a ruled paper notebook. Lines in the pen's ink (accent), today marked with a highlighter,
    binder holes down the left edge, blocks are sticky notes in the palette's colors. */
 :root[data-style="diary"] {
   --panel-bg: color-mix(in srgb, var(--c-surface) var(--idle, 100%), transparent);
@@ -73,7 +73,7 @@
 :root[data-style="diary"] .block .check { border-color: color-mix(in srgb, var(--block-text) 55%, transparent); }
 :root[data-style="diary"] .block .check.is-on { background: var(--block-text); color: var(--c-surface); }
 /* The list is a ruled page with the red margin line */
-:root[data-style="diary"] .tasks { border-left: 3px double var(--margin-line); }
+:root[data-style="diary"] .tasks { border-left: 3px double var(--margin-line); padding-left: 20px; } /* 7.27: writing starts well past the red line */
 :root[data-style="diary"] .task { border-radius: 0; border-bottom: 1px solid var(--line); }
 
 /* Pop: solid sheet, blocks filled with their color, bold outlines with a hard shadow */
@@ -299,7 +299,7 @@ button {
   left: 2px;
   right: 2px;
   margin-top: 1px;
-  padding: 4px 7px 4px 10px;
+  padding: 4px 6px 4px 9px;
   overflow: hidden;
   border-radius: var(--block-radius);
   background: var(--block-bg);
@@ -321,10 +321,15 @@ button {
   text-overflow: ellipsis;
 }
 .block-time {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.3em;
   font-size: calc(10px * var(--fs, 1));
+  font-variant-numeric: tabular-nums;
   color: var(--c-sub);
-  white-space: nowrap;
 }
+/* Each half stays whole; only if one half alone is too wide does it end in "…" */
+.block-time > span { min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .now-line {
   position: absolute;
@@ -706,7 +711,16 @@ button {
 }
 .task.is-done .task-title { background-size: 100% 1px; color: var(--c-sub); }
 .task-repeat { flex: none; color: var(--c-sub); }
-.task-slot { flex: none; font-size: calc(10px * var(--fs, 1)); color: var(--c-sub); white-space: nowrap; }
+.task-slot {
+  flex: none;
+  /* TaskPanel measures the longest label: all end at the same place, the repeat icons line up */
+  min-width: var(--slot-w, auto);
+  text-align: right;
+  font-size: calc(10px * var(--fs, 1));
+  font-variant-numeric: tabular-nums;
+  color: var(--c-sub);
+  white-space: nowrap;
+}
 .group-missed .task-slot { color: var(--c-accent); }
 .task-del { flex: none; width: 16px; height: 16px; display: grid; place-items: center; color: var(--c-sub); opacity: 0; border-radius: 4px; }
 .task:hover .task-del { opacity: 1; }
@@ -810,8 +824,10 @@ button {
   box-shadow: 0 -12px 0 var(--pop-bg);
 }
 .theme-tab {
-  flex: 1;
-  padding: 5px 0;
+  /* Width by label (7.27: "테마 보관함" is longer; equal widths cut it off in the folded window) */
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 6px;
   border-radius: var(--ctl-radius, 8px);
   font-size: calc(12px * var(--fs, 1));
   color: var(--c-sub);
@@ -1042,7 +1058,8 @@ button {
 /* Day view list: time on the left, like a to-do list */
 .task-time {
   flex: none;
-  width: 36px;
+  min-width: var(--time-w, 36px);
+  white-space: nowrap;
   font-size: calc(11px * var(--fs, 1));
   color: var(--c-sub);
   font-variant-numeric: tabular-nums;
@@ -1096,6 +1113,14 @@ button {
 .link-btn { margin-left: auto; font-size: calc(11px * var(--fs, 1)); color: var(--c-accent); padding: 0 2px; }
 .link-btn:hover { text-decoration: underline; }
 .row-label { font-size: calc(12px * var(--fs, 1)); color: var(--c-sub); min-width: 40px; }
+/* 꾸미기 panel (7.27): text size − / + and the reset buttons at the bottom of a tab */
+.size-row { gap: 4px; }
+.size-row .row-label { margin-right: 4px; }
+.size-btn { width: 26px; height: 26px; background: var(--btn-bg); }
+.size-btn:disabled { opacity: 0.35; cursor: default; }
+.size-val { min-width: 42px; text-align: center; font-size: calc(12px * var(--fs, 1)); font-variant-numeric: tabular-nums; }
+.reset-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 4px; font-size: calc(12px * var(--fs, 1)); color: var(--c-sub); }
+.reset-btn:hover { color: var(--c-text); }
 .theme-panel .slot-list { max-height: none; overflow: visible; }
 .overlay-fixed { position: fixed; z-index: 30; border-radius: var(--radius); }
 .slots-dialog { width: min(360px, calc(100% - 24px)); max-height: calc(100% - 40px); }
@@ -1311,3 +1336,9 @@ button {
   --line: color-mix(in srgb, var(--pop-sub) 25%, transparent);
 }
 :root[data-style="glass"] .day-col.is-today { background: color-mix(in srgb, var(--c-surface) 14%, transparent); }
+
+/* Tooltip side chosen on hover by lib/tooltips.ts (7.27): toward the side with room, wrapped to that room.
+   Last in the file so it wins over the fixed sides above. */
+:root [data-tip][data-tip-side="right"]:hover::after { left: 0; right: auto; }
+:root [data-tip][data-tip-side="left"]:hover::after { left: auto; right: 0; }
+:root [data-tip][data-tip-side]:hover::after { width: max-content; max-width: min(var(--tip-max, 200px), 220px); white-space: normal; }

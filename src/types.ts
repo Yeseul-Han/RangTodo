@@ -37,7 +37,7 @@ export interface Block extends Slot {
   color: number;
 }
 
-/** "paper" is shown as 기본 since 7.26 (id kept for saved themes); "diary" is the paper-diary style (종이) */
+/** "paper" is shown as 기본 since 7.26 (id kept for saved themes); "diary" is the paper-notebook style (노트, was 종이) */
 export type ThemeStyle = "glass" | "paper" | "diary" | "pop";
 
 export interface Palette {
@@ -89,11 +89,13 @@ export interface ThemeSpec {
   textColor?: string;
   /** Outline around the widget's text: unset = automatic (only where it is needed), "on" = always, "off" = never */
   outline?: "on" | "off";
+  /** Outline color the user picked; unset = from the palette (the darkest/lightest color, readable against the text) */
+  outlineColor?: string;
   /** Background opacity, 0–1; unset = the style's default */
   idle?: number;
   /** Corner radius in px (0 = square); unset = the style's default */
   radius?: number;
-  /** Text size, 1 = normal (0.85–1.5); unset = 1 */
+  /** Text size, 1 = normal (0.8–1.5); unset = 1 */
   fontScale?: number;
   /** Font family name; unset = the default stack */
   font?: string;

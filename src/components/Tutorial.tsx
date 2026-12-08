@@ -26,8 +26,8 @@ const STEPS: Step[] = [
   },
   {
     target: "[data-tour='look']",
-    title: "테마와 스티커",
-    body: "스타일·색·글자 크기는 테마, 그림은 스티커로.",
+    title: "꾸미기와 스티커",
+    body: "스타일·색·배경·글자는 꾸미기, 그림은 스티커로.",
   },
   {
     target: "[data-tour='pin']",

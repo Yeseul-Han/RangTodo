@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, ImagePlus, Save, Search, Trash2, X } from "lucide-react";
+import { Download, ImagePlus, Minus, Plus, RotateCcw, Save, Search, Trash2, X } from "lucide-react";
 import type { ThemeSlot, ThemeSpec } from "../types";
 import { BG_PRESETS, averageColor, presetImageUrl, useImageUrl, isPresetImage } from "../lib/backgrounds";
 import { saveStickerFile, stickerExt } from "../lib/storage";
@@ -54,10 +54,10 @@ const SLOTS_SHOWN = 3;
 
 /** The panel's tabs (7.24: one long scroll had no order). The last one opened comes back next time. */
 const THEME_TABS = [
-  ["color", "색"],
+  ["color", "테마"],
   ["back", "배경"],
   ["text", "글자"],
-  ["mine", "내 테마"],
+  ["mine", "테마 보관함"],
 ] as const;
 type ThemeTab = (typeof THEME_TABS)[number][0];
 let lastTab: ThemeTab = "color";
@@ -76,6 +76,7 @@ const lookOf = (s: ThemeSpec) => ({
   bg: s.bg,
   textColor: s.textColor,
   outline: s.outline,
+  outlineColor: s.outlineColor,
   idle: s.idle,
   radius: s.radius,
   font: s.font,
@@ -171,6 +172,49 @@ export function ThemePanel(props: Props) {
   const radius = radiusOf(spec);
   const fontScale = fontScaleOf(spec);
   const opacity = opacityOf(spec);
+  const outlineNow = palette.halo ?? spec.outlineColor ?? resolvePalette({ ...spec, outline: "on" }).halo ?? palette.text;
+
+  const bgRow = (
+    <div className="row">
+      <span className="row-label">배경색</span>
+      <label className="color-pick color-pick-sm" data-tip="배경색" style={{ background: palette.surface }}>
+        <input type="color" value={palette.surface.toLowerCase()} onChange={(e) => onChange({ ...spec, bg: e.target.value.toUpperCase() })} />
+      </label>
+      <button className={`toggle ${spec.bg === presetBg ? "is-on" : ""}`} onClick={() => onChange({ ...spec, bg: presetBg })} data-tip="팔레트 기본색">
+        기본
+      </button>
+    </div>
+  );
+
+  /** − / + : 10% steps, snapped to whole tens (an old 105% goes to 110% / 100%) */
+  function stepFont(dir: 1 | -1) {
+    const now = Math.round(fontScale * 100);
+    const next = (dir > 0 ? Math.floor(now / 10) + 1 : Math.ceil(now / 10) - 1) / 10;
+    const v = Math.min(FONT_SCALE.max, Math.max(FONT_SCALE.min, next));
+    onChange({ ...spec, fontScale: v === 1 ? undefined : v });
+  }
+
+  /** Back to the palette's own sheet: no picture, default color, opacity and corners */
+  function resetBack() {
+    ask({
+      title: "배경 설정을 처음으로 되돌릴까요?",
+      message: "배경 사진을 빼고 배경색·투명도·모서리를 기본으로 돌려요.",
+      confirmLabel: "초기화",
+      onConfirm: () =>
+        onChange({ ...spec, image: undefined, imageVeil: undefined, imageTone: undefined, bg: presetBg, idle: undefined, radius: undefined }),
+    });
+  }
+
+  /** Back to the default font, size, text color and outline */
+  function resetText() {
+    ask({
+      title: "글자 설정을 처음으로 되돌릴까요?",
+      message: "글꼴·글자 크기·글자색·테두리를 기본으로 돌려요.",
+      confirmLabel: "초기화",
+      onConfirm: () =>
+        onChange({ ...spec, font: undefined, fontScale: undefined, textColor: undefined, outline: undefined, outlineColor: undefined }),
+    });
+  }
   const recent = useMemo(() => [...slots].sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0)), [slots]);
   const full = slots.length >= MAX_THEME_SLOTS;
 
@@ -286,7 +330,7 @@ export function ThemePanel(props: Props) {
 
   return (
     <div ref={ref} className="panel theme-panel" onKeyDown={(e) => e.key !== "Escape" && e.stopPropagation()}>
-      <div className="panel-title">테마</div>
+      <div className="panel-title">꾸미기</div>
 
       <div className="theme-tabs" role="tablist">
         {THEME_TABS.map(([id, label]) => (
@@ -354,23 +398,9 @@ export function ThemePanel(props: Props) {
             ))}
           </div>
         </div>
-
-        </>
-      )}
-
-      {tab === "back" && (
-        <>
         <div className="theme-section">
-          <div className="section-label">색 · 투명도 · 모서리</div>
-          <div className="row">
-            <span className="row-label">배경색</span>
-            <label className="color-pick color-pick-sm" data-tip="배경색" style={{ background: palette.surface }}>
-              <input type="color" value={palette.surface.toLowerCase()} onChange={(e) => onChange({ ...spec, bg: e.target.value.toUpperCase() })} />
-            </label>
-            <button className={`toggle ${spec.bg === presetBg ? "is-on" : ""}`} onClick={() => onChange({ ...spec, bg: presetBg })} data-tip="팔레트 기본색">
-              기본
-            </button>
-          </div>
+          <div className="section-label">배경색 · 투명도 · 모서리</div>
+          {bgRow}
           <label className="slider-row">
             <span>투명도</span>
             <input
@@ -393,6 +423,15 @@ export function ThemePanel(props: Props) {
             />
             <span className="slider-val">{radius === 0 ? "네모" : `${radius}px`}</span>
           </label>
+        </div>
+        </>
+      )}
+
+      {tab === "back" && (
+        <>
+        <div className="theme-section">
+          <div className="section-label">배경색</div>
+          {bgRow}
         </div>
         <div className="theme-section">
           <div className="section-label">배경 사진</div>
@@ -446,6 +485,9 @@ export function ThemePanel(props: Props) {
             </label>
           )}
         </div>
+        <button className="btn reset-btn" onClick={resetBack}>
+          <RotateCcw size={13} /> 배경 설정 초기화
+        </button>
         </>
       )}
 
@@ -465,7 +507,7 @@ export function ThemePanel(props: Props) {
           <div className="row">
             <span className="row-label">글자 테두리</span>
             {([
-              [undefined, "자동", "필요할 때만"],
+              [undefined, "자동", "잘 보이게 자동"],
               ["on", "켜기", "늘 테두리"],
               ["off", "끄기", "테두리 없음"],
             ] as const).map(([v, label, tip]) => (
@@ -479,6 +521,26 @@ export function ThemePanel(props: Props) {
               </button>
             ))}
           </div>
+          {spec.outline !== "off" && (
+            <div className="row">
+              <span className="row-label">테두리색</span>
+              <label className="color-pick color-pick-sm" data-tip="테두리색" style={{ background: outlineNow }}>
+                {/* Picking a color means wanting to see it: the outline turns on */}
+                <input
+                  type="color"
+                  value={outlineNow.toLowerCase()}
+                  onChange={(e) => onChange({ ...spec, outlineColor: e.target.value.toUpperCase(), outline: "on" })}
+                />
+              </label>
+              <button
+                className={`toggle ${spec.outlineColor ? "" : "is-on"}`}
+                onClick={() => onChange({ ...spec, outlineColor: undefined })}
+                data-tip="잘 보이게 자동"
+              >
+                자동
+              </button>
+            </div>
+          )}
         </div>
           <div className="theme-section">
           <div className="section-head">
@@ -533,22 +595,28 @@ export function ThemePanel(props: Props) {
               ))}
             </div>
           )}
-          <label className="slider-row">
-            <span>글자 크기</span>
-            <input
-              type="range"
-              min={Math.round(FONT_SCALE.min * 100)}
-              max={Math.round(FONT_SCALE.max * 100)}
-              step={5}
-              value={Math.round(fontScale * 100)}
-              onChange={(e) => {
-                const v = Number(e.target.value) / 100;
-                onChange({ ...spec, fontScale: v === 1 ? undefined : v });
-              }}
-            />
-            <span className="slider-val">{Math.round(fontScale * 100)}%</span>
-          </label>
+          <div className="row size-row">
+            <span className="row-label">글자 크기</span>
+            <button className="icon-btn size-btn" onClick={() => stepFont(-1)} disabled={fontScale <= FONT_SCALE.min + 0.001} data-tip="작게">
+              <Minus size={14} />
+            </button>
+            <span className="size-val">{Math.round(fontScale * 100)}%</span>
+            <button className="icon-btn size-btn" onClick={() => stepFont(1)} disabled={fontScale >= FONT_SCALE.max - 0.001} data-tip="크게">
+              <Plus size={14} />
+            </button>
+            <button
+              className="icon-btn size-btn"
+              onClick={() => onChange({ ...spec, fontScale: undefined })}
+              disabled={fontScale === 1}
+              data-tip="100%로"
+            >
+              <RotateCcw size={13} />
+            </button>
           </div>
+          </div>
+        <button className="btn reset-btn" onClick={resetText}>
+          <RotateCcw size={13} /> 글자 설정 초기화
+        </button>
         </>
       )}
 
@@ -556,7 +624,7 @@ export function ThemePanel(props: Props) {
         <>
         <div className="theme-section">
           <div className="section-head">
-            <span className="section-label">내 테마</span>
+            <span className="section-label">저장한 테마</span>
             {slots.length > SLOTS_SHOWN && (
               <button className="link-btn" onClick={() => setAllSlots(true)}>
                 전체 {slots.length}개
@@ -598,7 +666,7 @@ export function ThemePanel(props: Props) {
         <div className="overlay overlay-fixed" onPointerDown={() => setAllSlots(false)}>
           <div className="dialog slots-dialog" onPointerDown={(e) => e.stopPropagation()}>
             <div className="section-head">
-              <span className="panel-title">내 테마 {slots.length}개</span>
+              <span className="panel-title">테마 보관함 {slots.length}개</span>
               <span className="spacer" />
               <button className="icon-btn" onClick={() => setAllSlots(false)} data-tip="닫기">
                 <X size={15} />

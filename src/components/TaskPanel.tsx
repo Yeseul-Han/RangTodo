@@ -1,5 +1,5 @@
 import { uiZoom } from "../themes";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronRight, ListTodo, Plus, Repeat, X } from "lucide-react";
 import type { Task } from "../types";
 import { DAY_NAMES, formatTime } from "../lib/time";
@@ -41,6 +41,28 @@ export function TaskPanel(props: Props) {
   const { tasks, weekKey: key, todayIdx, locked, open, width, day } = props;
   const [text, setText] = useState("");
   const resizeRef = useRef<{ pointerId: number; right: number } | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // Line the rows up (7.27): every time / day-and-time label gets the width of the longest one,
+  // so "목 오전 10:30" and "화 오전 9:30" end in the same place and the repeat icons stand in a column.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const z = uiZoom();
+    const widest = (sel: string) => {
+      let w = 0;
+      list.querySelectorAll(sel).forEach((el) => {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        w = Math.max(w, r.getBoundingClientRect().width / z);
+      });
+      return w ? `${Math.ceil(w)}px` : "";
+    };
+    for (const [v, sel] of [["--slot-w", ".task-slot"], ["--time-w", ".task-time"]] as const) {
+      const w = widest(sel);
+      if (list.style.getPropertyValue(v) !== w) list.style.setProperty(v, w);
+    }
+  });
 
   const groups = groupTasks(tasks, key, todayIdx);
   const todo = day === null ? null : dayTodo(tasks, key, todayIdx, day);
@@ -181,7 +203,7 @@ export function TaskPanel(props: Props) {
         </div>
       )}
 
-      <div className="tasks-list">
+      <div className="tasks-list" ref={listRef}>
         {tasks.length === 0 && <div className="tasks-empty">할일을 적고 시간표로 끌어다 놓아 보세요.</div>}
         {todo && (
           <>
