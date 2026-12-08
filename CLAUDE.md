@@ -143,6 +143,7 @@ src-tauri/
 - UI 문구는 한국어. 짧고 담백하게.
 - 스티커 편집 모드(`stickerMode`) 중에는 그리드와 할일 목록을 잠금처럼 막는다 (`locked || stickerMode`). Ctrl+Z/Y와 Delete는 스티커에 적용된다 (스티커는 할일과 따로 `useHistory`).
 - 스티커 레이어는 마우스를 받지 않는다(`pointer-events: none`). 편집은 편집 모드의 `StickerFrames`에서만 한다.
+- 쌓는 순서(12-08): `main`은 쌓임 맥락(z-index)을 만들지 않는다. 그래서 그 안 요소가 위젯 전체 순서에 끼어든다: 그리드 선·오늘 칸 바탕(auto) < 블록 뒤 스티커(1) < 블록·요일 머리·시간 눈금·할일 목록·현재 시각 선(2) < 앞 스티커(5) < 패널(25) < 마우스 올린 상·하단 바(28, 툴팁이 패널 위로). **main 안에 새로 위치 지정(position) 요소를 넣으면 z-index를 정해 준다** (안 주면 블록 뒤 스티커 아래로 깔린다).
 - Alt를 누르고 있으면(`altHeld`, 키보드 또는 마우스 이벤트 altKey) 스티커 편집 모드가 켜지고(`altModeRef`), 떼면 꺼진다(끌기 중이면 끝난 뒤). 버튼으로 켠 모드는 Alt와 상관없다. 우클릭 메뉴는 편집 모드에서만.
 - 스티커 편집 틀은 그리는 순서(`drawOrder`: 블록 뒤 → 앞)로 놓고, 누를 때 `pick`이 그 점에 실제로 그려진 맨 위 스티커를 고른다(투명 여백은 통과).
 - 엿보기: App의 `onPointerMove`가 마우스 아래 `.block`/`.task` 상자(`peekRect`)를 앞 `StickerLayer`에 넘기고, `covers()`가 그림 알파값(`alphaMask` 캐시)으로 실제로 덮는지 보고 투명하게(`PEEK_FADE`).
