@@ -27,7 +27,7 @@ const STEPS: Step[] = [
   {
     target: "[data-tour='look']",
     title: "꾸미기와 스티커",
-    body: "스타일·색·배경·글자는 꾸미기, 그림은 스티커로.",
+    body: "스타일·색·배경·글자는 꾸미기, 그림은 스티커로. Alt를 누르고 있는 동안에도 스티커 모드가 돼요.",
   },
   {
     target: "[data-tour='pin']",
