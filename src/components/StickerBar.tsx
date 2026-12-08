@@ -25,6 +25,7 @@ const HELP: [string, string][] = [
   ["겹친 순서", "우클릭"],
   ["지우기", "Delete"],
   ["되돌리기", "Ctrl+Z"],
+  ["편집 없이 옮기기", "Alt+끌기"],
 ];
 
 export function StickerBar({ selected, count, onAdd, onChange, onDelete, onClearAll, onDone }: Props) {

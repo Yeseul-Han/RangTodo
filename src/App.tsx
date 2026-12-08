@@ -96,6 +96,14 @@ const STICKER_VIEW_LABEL: Record<StickerView, string> = { week: "주간 보기",
  * Old stickers → px on today's layout: v6 ones (widget fractions) become week stickers plus a copy for the
  * day view; area fractions (before 7.13) of the view on screen become px. Returns the same list if nothing changed.
  */
+/**
+ * 7.24: the folded list no longer has its own sticker layout (stickers changing made folding not feel like
+ * folding). Folding shows the current view's list stickers; old "fold" stickers move to the week view's list.
+ */
+function unfoldStickers(list: Sticker[]): Sticker[] {
+  return list.some((x) => x.view === "fold") ? list.map((x) => (x.view === "fold" ? { ...x, view: "week" } : x)) : list;
+}
+
 function upgradeStickers(list: Sticker[], g: StickerGeom, view: StickerView): Sticker[] {
   let changed = false;
   const out: Sticker[] = [];
@@ -264,6 +272,11 @@ export default function App() {
   const [loadFailed, setLoadFailed] = useState(false);
   /** The block / to-do under the mouse, so front stickers covering it can get out of the way */
   const [peekRect, setPeekRect] = useState<StickerRect | null>(null);
+  /**
+   * Alt held over the widget: stickers can be dragged (moved, wheel-resized) without sticker mode (7.24).
+   * Read from the mouse too, since the widget usually has no keyboard focus on the desktop.
+   */
+  const [altHeld, setAltHeld] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [listDrag, setListDrag] = useState<ListDrag | null>(null);
   const gridApi = useRef<GridApi | null>(null);
@@ -286,8 +299,8 @@ export default function App() {
   }, [bgUrl, theme.image, theme.imageTone]);
   const bgCredit = bgUrl ? BG_PRESETS.find((b) => theme.image === `preset:${b.id}`)?.credit : undefined;
   const listOnly = !!panel.listOnly;
-  /** Which sticker layout is on screen */
-  const stickerView: StickerView = listOnly ? "fold" : view;
+  /** Which sticker layout is on screen (folded = the same view, only its list part shows) */
+  const stickerView: StickerView = view;
 
   // The list gives way before the timetable gets too narrow to read.
   const contentW = winW - CONTENT_PAD;
@@ -440,7 +453,7 @@ export default function App() {
       setToday(t);
       if (s?.theme?.colors?.length === 4) setTheme(s.theme);
       if (Array.isArray(s?.themeSlots)) setThemeSlots(s.themeSlots);
-      stickerHist.reset(Array.isArray(s?.stickers) ? s.stickers : []);
+      stickerHist.reset(Array.isArray(s?.stickers) ? unfoldStickers(s.stickers) : []);
       // First run (or first time since help existed): show the tutorial once.
       if (!s?.tutorialSeen) {
         setTutorialSeen(false);
@@ -767,7 +780,6 @@ export default function App() {
     () => ({
       week: stickers.filter((x) => (x.view ?? "week") === "week").length,
       day: stickers.filter((x) => x.view === "day").length,
-      fold: stickers.filter((x) => x.view === "fold").length,
     }),
     [stickers],
   );
@@ -923,6 +935,33 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  // Alt alone (when the widget has focus): show sticker handles; letting go hides them again.
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.key !== "Alt") return;
+      e.preventDefault();
+      setAltHeld(true);
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.key !== "Alt") return;
+      e.preventDefault();
+      setAltHeld(false);
+    };
+    const off = () => setAltHeld(false);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", off);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", off);
+    };
+  }, []);
+  // A quick Alt-move leaves no selection behind
+  useEffect(() => {
+    if (!altHeld && !stickerMode && !stickerDraft && stickerSel) setStickerSel(null);
+  }, [altHeld, stickerMode, stickerDraft, stickerSel]);
+
   // Suppress the webview's default right-click menu (Reload / Inspect) everywhere.
   useEffect(() => {
     const block = (e: MouseEvent) => e.preventDefault();
@@ -952,8 +991,9 @@ export default function App() {
         if (files.length) addStickers(files, { x: e.clientX, y: e.clientY });
       }}
       onPointerMove={(e) => {
+        if (e.altKey !== altHeld && !stickerDraft) setAltHeld(e.altKey);
         // Stickers never take the mouse, so the target is what lies under them.
-        const el = stickerMode || listDrag ? null : (e.target as HTMLElement).closest?.(".block, .task");
+        const el = stickerMode || listDrag || e.altKey ? null : (e.target as HTMLElement).closest?.(".block, .task");
         if (!el) {
           if (peekRect) setPeekRect(null);
           return;
@@ -1144,7 +1184,7 @@ export default function App() {
       </footer>
 
       <StickerLayer layer="front" stickers={shownStickers} urls={stickerUrls} geom={geom} peek={peekRect} />
-      {stickerMode && geom && (
+      {(stickerMode || altHeld || (stickerDraft && !stickerMode)) && geom && (
         <StickerFrames
           stickers={shownStickers}
           urls={stickerUrls}
@@ -1153,7 +1193,7 @@ export default function App() {
           onSelect={setStickerSel}
           onDraft={setStickerDraft}
           onCommit={commitSticker}
-          onMenu={(id, x, y) => setStickerMenu({ id, x, y })}
+          onMenu={(id, x, y) => stickerMode && setStickerMenu({ id, x, y })}
         />
       )}
       {stickerMenu && stickerMode && (
@@ -1252,7 +1292,7 @@ export default function App() {
             if (!slot) return;
             setTheme(slot.spec);
             // A theme saved without stickers comes without them (Ctrl+Z in sticker mode brings them back)
-            const list = slot.stickers ?? [];
+            const list = unfoldStickers(slot.stickers ?? []);
             stickerHist.set(geom ? upgradeStickers(list, geom, stickerView) : list);
             setStickerSel(null);
           }}

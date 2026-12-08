@@ -28,7 +28,7 @@ interface Props {
   /** withStickers: also store the current sticker layout */
   onSaveNew: (name: string, withStickers: boolean) => void;
   /** Stickers per view (all of them are saved with a theme, visible or not) */
-  stickerCounts: { week: number; day: number; fold: number };
+  stickerCounts: { week: number; day: number };
   onOverwrite: (id: string, withStickers: boolean) => void;
   onLoad: (id: string) => void;
   onDelete: (id: string) => void;
@@ -52,12 +52,22 @@ export const MAX_THEME_SLOTS = 30;
 /** Saved themes shown in the panel; the rest open in a list. */
 const SLOTS_SHOWN = 3;
 
+/** The panel's tabs (7.24: one long scroll had no order). The last one opened comes back next time. */
+const THEME_TABS = [
+  ["color", "색"],
+  ["back", "배경"],
+  ["text", "글자"],
+  ["mine", "내 테마"],
+] as const;
+type ThemeTab = (typeof THEME_TABS)[number][0];
+let lastTab: ThemeTab = "color";
+
 const styleName = (id: ThemeSpec["style"]) => STYLES.find((s) => s.id === id)?.name ?? id;
 
 /** "스티커 3개" or "주간 2 · 하루 1" */
-function stickerLabel(c: { week: number; day: number; fold: number }) {
-  const parts = ([["주간", c.week], ["하루", c.day], ["접기", c.fold]] as const).filter(([, n]) => n > 0);
-  if (parts.length < 2) return `${c.week + c.day + c.fold}개`;
+function stickerLabel(c: { week: number; day: number }) {
+  const parts = ([["주간", c.week], ["하루", c.day]] as const).filter(([, n]) => n > 0);
+  if (parts.length < 2) return `${c.week + c.day}개`;
   return parts.map(([l, n]) => `${l} ${n}`).join(" · ");
 }
 
@@ -94,13 +104,18 @@ function usePresetThumbs() {
 /** Style, palette presets, custom colors, text/background/corners, picture, font; saved looks last. */
 export function ThemePanel(props: Props) {
   const { spec, slots, onChange, onSaveNew, onOverwrite, onLoad, onDelete, onRename, onClose, ask, stickerCounts } = props;
-  const stickerCount = stickerCounts.week + stickerCounts.day + stickerCounts.fold;
+  const stickerCount = stickerCounts.week + stickerCounts.day;
   const [withStickers, setWithStickers] = useState(true);
   const [fontQuery, setFontQuery] = useState("");
   /** Font field focused: suggestions show under it */
   const [fontOpen, setFontOpen] = useState(false);
   const [fonts, setFonts] = useState<FontOption[]>([]);
   const [allSlots, setAllSlots] = useState(false);
+  const [tab, setTab] = useState<ThemeTab>(lastTab);
+  const pickTab = (t: ThemeTab) => {
+    lastTab = t;
+    setTab(t);
+  };
   const thumbs = usePresetThumbs();
   const ownImage = spec.image && !isPresetImage(spec.image) ? spec.image : undefined;
   const ownUrl = useImageUrl(ownImage);
@@ -273,280 +288,309 @@ export function ThemePanel(props: Props) {
     <div ref={ref} className="panel theme-panel" onKeyDown={(e) => e.key !== "Escape" && e.stopPropagation()}>
       <div className="panel-title">테마</div>
 
-      <div className="theme-section">
-        <div className="section-label">스타일</div>
-        <div className="row">
-          {STYLES.map((s) => (
-            <button
-              key={s.id}
-              className={`toggle ${spec.style === s.id ? "is-on" : ""}`}
-              data-tip={s.tip}
-              // Each style starts from its own default palette, corners and opacity; the font stays.
-              onClick={() =>
-                s.id !== spec.style &&
-                onChange({ ...presetSpec(STYLE_PRESETS[s.id][0], s.id), font: spec.font, fontScale: spec.fontScale, ...imageLook(spec) })
-              }
-            >
-              {s.name}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="theme-section">
-        <div className="section-label">팔레트</div>
-        <div className="preset-grid">
-          {STYLE_PRESETS[spec.style].map((p) => (
-            <button
-              key={p.id}
-              className={`preset ${spec.presetId === p.id ? "is-on" : ""}`}
-              title={p.colors.join(" ")}
-              onClick={() =>
-                onChange({
-                  ...presetSpec(p, spec.style),
-                  idle: spec.idle,
-                  radius: spec.radius,
-                  font: spec.font,
-                  fontScale: spec.fontScale,
-                  ...imageLook(spec),
-                })
-              }
-            >
-              <Stripe colors={p.colors} />
-              <span className="preset-name">{p.name}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="theme-section">
-        <div className="section-label">지금 색 · 눌러서 바꾸기</div>
-        <div className="row">
-          {spec.colors.map((c, i) => (
-            <label key={i} className="color-pick" title={c} style={{ background: c }}>
-              <input type="color" value={c.toLowerCase()} onChange={(e) => setColor(i, e.target.value)} />
-            </label>
-          ))}
-        </div>
-      </div>
-
-      <div className="theme-section">
-        <div className="section-label">글자 · 배경</div>
-        <div className="row">
-          <span className="row-label">글자</span>
-          <label className="color-pick color-pick-sm" data-tip="글자색" style={{ background: palette.text }}>
-            <input type="color" value={palette.text.toLowerCase()} onChange={(e) => onChange({ ...spec, textColor: e.target.value.toUpperCase() })} />
-          </label>
-          <button className={`toggle ${spec.textColor ? "" : "is-on"}`} onClick={() => onChange({ ...spec, textColor: undefined })} data-tip="잘 보이게 자동">
-            자동
+      <div className="theme-tabs" role="tablist">
+        {THEME_TABS.map(([id, label]) => (
+          <button key={id} role="tab" className={`theme-tab ${tab === id ? "is-on" : ""}`} onClick={() => pickTab(id)}>
+            {label}
           </button>
-          <span className="spacer" />
-          <span className="row-label">배경</span>
-          <label className="color-pick color-pick-sm" data-tip="배경색" style={{ background: palette.surface }}>
-            <input type="color" value={palette.surface.toLowerCase()} onChange={(e) => onChange({ ...spec, bg: e.target.value.toUpperCase() })} />
-          </label>
-          <button className={`toggle ${spec.bg === presetBg ? "is-on" : ""}`} onClick={() => onChange({ ...spec, bg: presetBg })} data-tip="팔레트 기본색">
-            기본
-          </button>
-        </div>
-        <div className="row">
-          <span className="row-label">글자 테두리</span>
-          {([
-            [undefined, "자동", "필요할 때만"],
-            ["on", "켜기", "늘 테두리"],
-            ["off", "끄기", "테두리 없음"],
-          ] as const).map(([v, label, tip]) => (
-            <button
-              key={label}
-              className={`toggle ${spec.outline === v ? "is-on" : ""}`}
-              onClick={() => onChange({ ...spec, outline: v })}
-              data-tip={tip}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <label className="slider-row">
-          <span>투명도</span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={Math.round(opacity * 100)}
-            onChange={(e) => onChange({ ...spec, idle: Number(e.target.value) / 100 })}
-          />
-          <span className="slider-val">{Math.round(opacity * 100)}%</span>
-        </label>
-        <label className="slider-row">
-          <span>모서리</span>
-          <input
-            type="range"
-            min={0}
-            max={MAX_RADIUS}
-            value={radius}
-            onChange={(e) => onChange({ ...spec, radius: Number(e.target.value) })}
-          />
-          <span className="slider-val">{radius === 0 ? "네모" : `${radius}px`}</span>
-        </label>
+        ))}
       </div>
 
-      <div className="theme-section">
-        <div className="section-label">배경 사진</div>
-        <div className="image-grid">
-          <button className={`image-pick image-none ${spec.image ? "" : "is-on"}`} onClick={() => setImage(undefined)}>
-            없음
-          </button>
-          {BG_PRESETS.map((b) => (
-            <button
-              key={b.id}
-              className={`image-pick ${spec.image === `preset:${b.id}` ? "is-on" : ""}`}
-              style={thumbs[b.id] ? { backgroundImage: `url("${thumbs[b.id]}")` } : undefined}
-              onClick={() => pickPreset(b.id, b.bg)}
-              data-tip={b.name}
-            />
-          ))}
-          {ownImage && (
-            <button
-              className="image-pick is-on"
-              style={ownUrl ? { backgroundImage: `url("${ownUrl}")` } : undefined}
-              data-tip="내 사진"
-            />
-          )}
-          <button className="image-pick image-add" onClick={() => imageRef.current?.click()} data-tip="내 사진 고르기">
-            <ImagePlus size={15} />
-          </button>
-          <input
-            ref={imageRef}
-            type="file"
-            accept="image/png,image/jpeg,image/gif,image/webp,image/bmp"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) pickImage(f);
-              e.target.value = "";
-            }}
-          />
-        </div>
-        {imageCredit && <div className="image-credit">사진: {imageCredit}</div>}
-        {spec.image && (
-          <label className="slider-row">
-            <span>사진 가림</span>
-            <input
-              type="range"
-              min={0}
-              max={90}
-              value={Math.round((spec.imageVeil ?? DEFAULT_VEIL) * 100)}
-              onChange={(e) => onChange({ ...spec, imageVeil: Number(e.target.value) / 100 })}
-            />
-            <span className="slider-val">{Math.round((spec.imageVeil ?? DEFAULT_VEIL) * 100)}%</span>
-          </label>
-        )}
-      </div>
-
-      <div className="theme-section">
-        <div className="section-head">
-          <span className="section-label">글꼴</span>
-          <span className="font-now" style={{ fontFamily: "var(--font)" }}>
-            {fontLabel}
-          </span>
-          {spec.font && (
-            <button className="link-btn" onClick={() => onChange({ ...spec, font: undefined })}>
-              기본으로
-            </button>
-          )}
-        </div>
-        <div className="search-field">
-          <Search size={13} />
-          <input
-            className="field"
-            placeholder={fonts.length ? `글꼴 검색 (${fonts.length}개)` : "글꼴 검색"}
-            value={fontQuery}
-            onFocus={() => setFontOpen(true)}
-            onBlur={() => setFontOpen(false)}
-            onChange={(e) => setFontQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && fontMatches[0]) {
-                pickFont(fontMatches[0].family);
-                (e.target as HTMLInputElement).blur();
-              } else if (e.key === "Escape" && (fontOpen || fontQuery)) {
-                e.stopPropagation();
-                setFontQuery("");
-                (e.target as HTMLInputElement).blur();
-              }
-            }}
-          />
-        </div>
-        {(fontOpen || fontQuery.trim()) && (
-          // Keep the field focused while choosing (pointerdown would blur it first)
-          <div className="font-list font-drop" onPointerDown={(e) => e.preventDefault()}>
-            {!fontQuery.trim() && <div className="font-drop-head">추천 글꼴 · 이름을 쳐서 찾기</div>}
-            {fontMatches.length === 0 && <div className="panel-empty">찾는 글꼴이 없어요.</div>}
-            {fontMatches.map((f) => (
+      {tab === "color" && (
+        <>
+        <div className="theme-section">
+          <div className="section-label">스타일</div>
+          <div className="row">
+            {STYLES.map((s) => (
               <button
-                key={f.family}
-                className={`font-item ${spec.font === f.family ? "is-on" : ""}`}
-                style={{ fontFamily: `"${f.family}"` }}
-                onClick={() => {
-                  pickFont(f.family);
-                  (document.activeElement as HTMLElement | null)?.blur();
-                }}
+                key={s.id}
+                className={`toggle ${spec.style === s.id ? "is-on" : ""}`}
+                data-tip={s.tip}
+                // Each style starts from its own default palette, corners and opacity; the font stays.
+                onClick={() =>
+                  s.id !== spec.style &&
+                  onChange({ ...presetSpec(STYLE_PRESETS[s.id][0], s.id), font: spec.font, fontScale: spec.fontScale, ...imageLook(spec) })
+                }
               >
-                {f.label}
+                {s.name}
               </button>
             ))}
           </div>
-        )}
-        <label className="slider-row">
-          <span>글자 크기</span>
-          <input
-            type="range"
-            min={Math.round(FONT_SCALE.min * 100)}
-            max={Math.round(FONT_SCALE.max * 100)}
-            step={5}
-            value={Math.round(fontScale * 100)}
-            onChange={(e) => {
-              const v = Number(e.target.value) / 100;
-              onChange({ ...spec, fontScale: v === 1 ? undefined : v });
-            }}
-          />
-          <span className="slider-val">{Math.round(fontScale * 100)}%</span>
-        </label>
-      </div>
+        </div>
 
-      <div className="theme-section">
-        <div className="section-head">
-          <span className="section-label">내 테마</span>
-          {slots.length > SLOTS_SHOWN && (
-            <button className="link-btn" onClick={() => setAllSlots(true)}>
-              전체 {slots.length}개
+        <div className="theme-section">
+          <div className="section-label">팔레트</div>
+          <div className="preset-grid">
+            {STYLE_PRESETS[spec.style].map((p) => (
+              <button
+                key={p.id}
+                className={`preset ${spec.presetId === p.id ? "is-on" : ""}`}
+                title={p.colors.join(" ")}
+                onClick={() =>
+                  onChange({
+                    ...presetSpec(p, spec.style),
+                    idle: spec.idle,
+                    radius: spec.radius,
+                    font: spec.font,
+                    fontScale: spec.fontScale,
+                    ...imageLook(spec),
+                  })
+                }
+              >
+                <Stripe colors={p.colors} />
+                <span className="preset-name">{p.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="theme-section">
+          <div className="section-label">지금 색 · 눌러서 바꾸기</div>
+          <div className="row">
+            {spec.colors.map((c, i) => (
+              <label key={i} className="color-pick" title={c} style={{ background: c }}>
+                <input type="color" value={c.toLowerCase()} onChange={(e) => setColor(i, e.target.value)} />
+              </label>
+            ))}
+          </div>
+        </div>
+
+        </>
+      )}
+
+      {tab === "back" && (
+        <>
+        <div className="theme-section">
+          <div className="section-label">색 · 투명도 · 모서리</div>
+          <div className="row">
+            <span className="row-label">배경색</span>
+            <label className="color-pick color-pick-sm" data-tip="배경색" style={{ background: palette.surface }}>
+              <input type="color" value={palette.surface.toLowerCase()} onChange={(e) => onChange({ ...spec, bg: e.target.value.toUpperCase() })} />
+            </label>
+            <button className={`toggle ${spec.bg === presetBg ? "is-on" : ""}`} onClick={() => onChange({ ...spec, bg: presetBg })} data-tip="팔레트 기본색">
+              기본
             </button>
+          </div>
+          <label className="slider-row">
+            <span>투명도</span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(opacity * 100)}
+              onChange={(e) => onChange({ ...spec, idle: Number(e.target.value) / 100 })}
+            />
+            <span className="slider-val">{Math.round(opacity * 100)}%</span>
+          </label>
+          <label className="slider-row">
+            <span>모서리</span>
+            <input
+              type="range"
+              min={0}
+              max={MAX_RADIUS}
+              value={radius}
+              onChange={(e) => onChange({ ...spec, radius: Number(e.target.value) })}
+            />
+            <span className="slider-val">{radius === 0 ? "네모" : `${radius}px`}</span>
+          </label>
+        </div>
+        <div className="theme-section">
+          <div className="section-label">배경 사진</div>
+          <div className="image-grid">
+            <button className={`image-pick image-none ${spec.image ? "" : "is-on"}`} onClick={() => setImage(undefined)}>
+              없음
+            </button>
+            {BG_PRESETS.map((b) => (
+              <button
+                key={b.id}
+                className={`image-pick ${spec.image === `preset:${b.id}` ? "is-on" : ""}`}
+                style={thumbs[b.id] ? { backgroundImage: `url("${thumbs[b.id]}")` } : undefined}
+                onClick={() => pickPreset(b.id, b.bg)}
+                data-tip={b.name}
+              />
+            ))}
+            {ownImage && (
+              <button
+                className="image-pick is-on"
+                style={ownUrl ? { backgroundImage: `url("${ownUrl}")` } : undefined}
+                data-tip="내 사진"
+              />
+            )}
+            <button className="image-pick image-add" onClick={() => imageRef.current?.click()} data-tip="내 사진 고르기">
+              <ImagePlus size={15} />
+            </button>
+            <input
+              ref={imageRef}
+              type="file"
+              accept="image/png,image/jpeg,image/gif,image/webp,image/bmp"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) pickImage(f);
+                e.target.value = "";
+              }}
+            />
+          </div>
+          {imageCredit && <div className="image-credit">사진: {imageCredit}</div>}
+          {spec.image && (
+            <label className="slider-row">
+              <span>사진 가림</span>
+              <input
+                type="range"
+                min={0}
+                max={90}
+                value={Math.round((spec.imageVeil ?? DEFAULT_VEIL) * 100)}
+                onChange={(e) => onChange({ ...spec, imageVeil: Number(e.target.value) / 100 })}
+              />
+              <span className="slider-val">{Math.round((spec.imageVeil ?? DEFAULT_VEIL) * 100)}%</span>
+            </label>
           )}
         </div>
-        {slots.length === 0 && <div className="panel-empty">저장된 테마가 없어요.</div>}
-        <div className="slot-list">{recent.slice(0, SLOTS_SHOWN).map(slotRow)}</div>
-        <div className="row">
-          <input
-            className="field"
-            placeholder={full ? `${MAX_THEME_SLOTS}개까지 저장돼요` : "새 이름 (예: 시험기간)"}
-            value={name}
-            disabled={full}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && saveNew()}
-          />
-          <button className="btn btn-primary" onClick={saveNew} disabled={full}>
-            지금 테마 저장
-          </button>
+        </>
+      )}
+
+      {tab === "text" && (
+        <>
+        <div className="theme-section">
+          <div className="section-label">색 · 테두리</div>
+          <div className="row">
+            <span className="row-label">글자색</span>
+            <label className="color-pick color-pick-sm" data-tip="글자색" style={{ background: palette.text }}>
+              <input type="color" value={palette.text.toLowerCase()} onChange={(e) => onChange({ ...spec, textColor: e.target.value.toUpperCase() })} />
+            </label>
+            <button className={`toggle ${spec.textColor ? "" : "is-on"}`} onClick={() => onChange({ ...spec, textColor: undefined })} data-tip="잘 보이게 자동">
+              자동
+            </button>
+          </div>
+          <div className="row">
+            <span className="row-label">글자 테두리</span>
+            {([
+              [undefined, "자동", "필요할 때만"],
+              ["on", "켜기", "늘 테두리"],
+              ["off", "끄기", "테두리 없음"],
+            ] as const).map(([v, label, tip]) => (
+              <button
+                key={label}
+                className={`toggle ${spec.outline === v ? "is-on" : ""}`}
+                onClick={() => onChange({ ...spec, outline: v })}
+                data-tip={tip}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
-        <label className={`checkbox ${stickerCount ? "" : "is-disabled"}`}>
-          <input
-            type="checkbox"
-            checked={withStickers && stickerCount > 0}
-            disabled={stickerCount === 0}
-            onChange={(e) => setWithStickers(e.target.checked)}
-          />
-          스티커도 함께 저장 {stickerCount > 0 ? `(${stickerLabel(stickerCounts)})` : "(스티커 없음)"}
-        </label>
-      </div>
+          <div className="theme-section">
+          <div className="section-head">
+            <span className="section-label">글꼴</span>
+            <span className="font-now" style={{ fontFamily: "var(--font)" }}>
+              {fontLabel}
+            </span>
+            {spec.font && (
+              <button className="link-btn" onClick={() => onChange({ ...spec, font: undefined })}>
+                기본으로
+              </button>
+            )}
+          </div>
+          <div className="search-field">
+            <Search size={13} />
+            <input
+              className="field"
+              placeholder={fonts.length ? `글꼴 검색 (${fonts.length}개)` : "글꼴 검색"}
+              value={fontQuery}
+              onFocus={() => setFontOpen(true)}
+              onBlur={() => setFontOpen(false)}
+              onChange={(e) => setFontQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && fontMatches[0]) {
+                  pickFont(fontMatches[0].family);
+                  (e.target as HTMLInputElement).blur();
+                } else if (e.key === "Escape" && (fontOpen || fontQuery)) {
+                  e.stopPropagation();
+                  setFontQuery("");
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+            />
+          </div>
+          {(fontOpen || fontQuery.trim()) && (
+            // Keep the field focused while choosing (pointerdown would blur it first)
+            <div className="font-list font-drop" onPointerDown={(e) => e.preventDefault()}>
+              {!fontQuery.trim() && <div className="font-drop-head">추천 글꼴 · 이름을 쳐서 찾기</div>}
+              {fontMatches.length === 0 && <div className="panel-empty">찾는 글꼴이 없어요.</div>}
+              {fontMatches.map((f) => (
+                <button
+                  key={f.family}
+                  className={`font-item ${spec.font === f.family ? "is-on" : ""}`}
+                  style={{ fontFamily: `"${f.family}"` }}
+                  onClick={() => {
+                    pickFont(f.family);
+                    (document.activeElement as HTMLElement | null)?.blur();
+                  }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <label className="slider-row">
+            <span>글자 크기</span>
+            <input
+              type="range"
+              min={Math.round(FONT_SCALE.min * 100)}
+              max={Math.round(FONT_SCALE.max * 100)}
+              step={5}
+              value={Math.round(fontScale * 100)}
+              onChange={(e) => {
+                const v = Number(e.target.value) / 100;
+                onChange({ ...spec, fontScale: v === 1 ? undefined : v });
+              }}
+            />
+            <span className="slider-val">{Math.round(fontScale * 100)}%</span>
+          </label>
+          </div>
+        </>
+      )}
+
+      {tab === "mine" && (
+        <>
+        <div className="theme-section">
+          <div className="section-head">
+            <span className="section-label">내 테마</span>
+            {slots.length > SLOTS_SHOWN && (
+              <button className="link-btn" onClick={() => setAllSlots(true)}>
+                전체 {slots.length}개
+              </button>
+            )}
+          </div>
+          {slots.length === 0 && <div className="panel-empty">저장된 테마가 없어요.</div>}
+          <div className="slot-list">{recent.slice(0, SLOTS_SHOWN).map(slotRow)}</div>
+          <div className="row">
+            <input
+              className="field"
+              placeholder={full ? `${MAX_THEME_SLOTS}개까지 저장돼요` : "새 이름 (예: 시험기간)"}
+              value={name}
+              disabled={full}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && saveNew()}
+            />
+            <button className="btn btn-primary" onClick={saveNew} disabled={full}>
+              지금 테마 저장
+            </button>
+          </div>
+          <label className={`checkbox ${stickerCount ? "" : "is-disabled"}`}>
+            <input
+              type="checkbox"
+              checked={withStickers && stickerCount > 0}
+              disabled={stickerCount === 0}
+              onChange={(e) => setWithStickers(e.target.checked)}
+            />
+            스티커도 함께 저장 {stickerCount > 0 ? `(${stickerLabel(stickerCounts)})` : "(스티커 없음)"}
+          </label>
+        </div>
+
+        </>
+      )}
 
       <Toast msg={toast} />
 

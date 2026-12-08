@@ -94,7 +94,7 @@ export function SlotPanel({ slots, onSaveNew, onOverwrite, onLoad, onDelete, onR
       <div className="panel-sub">매주 반복 할일들을 이름 붙여 저장해 두고 바꿔 쓸 수 있어요. 일회성 할일은 그대로 둬요.</div>
 
       {slots.length === 0 && <div className="panel-empty">저장된 루틴이 없어요.</div>}
-      <div className="slot-list">
+      <div className="slot-list routine-list">
         {slots.map((s) => (
           <div key={s.id} className="slot">
             <div className="slot-info">

@@ -128,8 +128,8 @@ export interface Sticker {
    */
   unit?: "px" | "cell";
   /**
-   * The layout this sticker belongs to: week view, day view, or the folded list ("fold", timetable folded
-   * away). Each keeps its own stickers. Missing = week
+   * The layout this sticker belongs to: week view or day view, each with its own stickers. Missing = week.
+   * ("fold" was the folded list's own layout in 7.15–7.23; App moves those to the week view on load.)
    */
   view?: StickerView;
   /** Center */

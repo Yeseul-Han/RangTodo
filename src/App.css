@@ -503,7 +503,16 @@ button {
 .panel-sub, .panel-empty, .panel-notice { font-size: calc(11px * var(--fs, 1)); color: var(--c-sub); }
 .panel-notice { color: var(--c-accent); }
 
-.slot-list { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; }
+/* stable gutter: a tooltip under the last row makes the list scrollable; without it the scrollbar's
+   appearing narrowed the rows, they reflowed out from under the mouse, the tooltip went away, and so on (shaking, 7.24) */
+.slot-list { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; scrollbar-gutter: stable; container: slots / inline-size; }
+/* Narrow panel (folded window): name and date on one line, buttons under it */
+@container slots (max-width: 330px) {
+  .routine-list .slot { flex-wrap: wrap; row-gap: 6px; }
+  .routine-list .slot-info { flex-basis: 100%; display: flex; align-items: baseline; gap: 8px; }
+  .routine-list .slot-info > :first-child { min-width: 0; flex: 1; }
+  .routine-list .slot-meta { flex: none; white-space: nowrap; }
+}
 .slot {
   display: flex;
   align-items: center;
@@ -726,6 +735,29 @@ button {
   gap: 12px;
 }
 .theme-section { display: flex; flex-direction: column; gap: 6px; }
+/* Tabs: 색 · 배경 · 글자 · 내 테마 (a segmented bar that stays on top while the panel scrolls) */
+.theme-tabs {
+  position: sticky;
+  top: -12px;
+  z-index: 2;
+  display: flex;
+  gap: 2px;
+  margin: -2px 0 2px;
+  padding: 3px;
+  border-radius: calc(var(--ctl-radius, 8px) + 2px);
+  background: var(--field-bg);
+  box-shadow: 0 -12px 0 var(--pop-bg);
+}
+.theme-tab {
+  flex: 1;
+  padding: 5px 0;
+  border-radius: var(--ctl-radius, 8px);
+  font-size: calc(12px * var(--fs, 1));
+  color: var(--c-sub);
+  white-space: nowrap;
+}
+.theme-tab:hover { color: var(--c-text); }
+.theme-tab.is-on { background: var(--pop-bg); color: var(--c-text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
 .section-label { font-size: calc(11px * var(--fs, 1)); font-weight: 600; color: var(--c-sub); }
 
 .stripe {
