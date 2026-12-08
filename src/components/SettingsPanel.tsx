@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { GridSettings } from "../types";
-import { formatTime } from "../lib/time";
+import { clamp, formatTime } from "../lib/time";
 
 interface Props {
   grid: GridSettings;
@@ -45,9 +45,9 @@ export function SettingsPanel(props: Props) {
   );
 
   function setStart(start: number) {
-    // Keep the same length where possible.
-    const len = grid.endHour - grid.startHour;
-    const end = Math.min(start + Math.max(4, len), start + 24, 30);
+    // Keep the end the user already picked (12-08: it used to move to keep the old length, so setting
+    // the end first and then the start changed the end). Only nudge it when it no longer fits.
+    const end = clamp(grid.endHour, start + 4, Math.min(start + 24, 30));
     onGrid({ ...grid, startHour: start, endHour: end });
   }
 

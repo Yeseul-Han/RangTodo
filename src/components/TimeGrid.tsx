@@ -212,8 +212,11 @@ export function TimeGrid(props: Props) {
   }
 
   function onDoubleClick(e: React.MouseEvent) {
-    if (locked || (e.target as HTMLElement).closest("[data-check]")) return;
-    const blockEl = (e.target as HTMLElement).closest<HTMLElement>("[data-block-id]");
+    // Pointer capture (onPointerDown) makes the grid itself the target of the click events,
+    // so look up what is really under the mouse (12-08: double-clicking a block made a new block)
+    const under = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+    if (locked || under?.closest("[data-check]")) return;
+    const blockEl = under?.closest<HTMLElement>("[data-block-id]");
     if (blockEl) {
       props.onEdit(blockEl.dataset.blockId!);
       return;

@@ -156,6 +156,7 @@ src-tauri/
 ## 알려진 함정
 
 - `tauri.conf.json`의 `alwaysOnBottom`이 창 생성 시 윈도우에서 적용되지 않는다 → `App.tsx`에서 마운트 시 `setAlwaysOnBottom(true)`을 한 번 더 호출한다.
+- `TimeGrid`는 블록·빈 칸을 누르면 `.day-cols`에 `setPointerCapture`를 건다. 그래서 그 뒤의 click/dblclick 대상(`e.target`)은 블록이 아니라 `.day-cols`다. 블록을 찾으려면 `document.elementFromPoint(e.clientX, e.clientY)`를 쓴다 (블록 더블클릭이 새 블록을 만들던 원인).
 - `data-tauri-drag-region`은 그 속성이 붙은 요소에만 적용되고 자식에는 적용되지 않는다. 드래그 가능해야 하는 텍스트에도 속성을 붙이거나 `pointer-events: none`을 준다.
 - 윈도우 아크릴 효과(`setEffects`)는 쓰지 않는다. 창이 포커스를 잃으면 회색 불투명으로 바뀌어서 "클릭 안 할 때 반투명" 요구와 반대가 된다. 투명도는 CSS `--panel-bg`(평소) / `--panel-bg-focus`(클릭해서 쓰는 중)로 만든다.
 - 포커스 감지: Tauri `onFocusChanged`와 웹뷰의 focus/blur 이벤트 둘 다 윈도우에서 믿을 수 없다. `App.tsx`는 네이티브 창 포커스 또는 `document.hasFocus()`를 클릭 때마다, 그리고 300ms마다 확인한다.
