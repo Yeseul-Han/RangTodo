@@ -143,38 +143,7 @@ function foam(c: CanvasRenderingContext2D, w: number, rnd: () => number, y: numb
   c.stroke();
 }
 
-/** A row of pointed trees standing on `base` */
-function treeRow(
-  c: CanvasRenderingContext2D, w: number, rnd: () => number, base: number, height: number, gap: number, color: string,
-) {
-  c.fillStyle = color;
-  for (let x = -gap; x < w + gap; x += gap * (0.6 + rnd() * 0.7)) {
-    const th = height * (0.7 + rnd() * 0.6);
-    const tw = th * (0.28 + rnd() * 0.1);
-    const top = base - th;
-    c.beginPath();
-    c.moveTo(x, top);
-    // three tiers of branches
-    for (let k = 1; k <= 3; k++) {
-      const yk = top + (th * k) / 3.2;
-      c.lineTo(x + (tw / 2) * (k / 3) * 1.25, yk);
-      c.lineTo(x + (tw / 2) * (k / 3) * 0.7, yk - th * 0.05);
-    }
-    c.lineTo(x + tw / 2, base);
-    c.lineTo(x - tw / 2, base);
-    for (let k = 3; k >= 1; k--) {
-      const yk = top + (th * k) / 3.2;
-      c.lineTo(x - (tw / 2) * (k / 3) * 0.7, yk - th * 0.05);
-      c.lineTo(x - (tw / 2) * (k / 3) * 1.25, yk);
-    }
-    c.closePath();
-    c.fill();
-  }
-  c.fillRect(0, base - 1, w, c.canvas.height - base + 1);
-}
-
 export const BG_PRESETS: BackgroundPreset[] = [
-
   {
     id: "night",
     name: "밤하늘",
@@ -280,31 +249,6 @@ export const BG_PRESETS: BackgroundPreset[] = [
       cloud(c, rnd, w * 0.5, h * 0.92, h * 0.18, 0.7);
     },
   },
-  {
-    id: "forest",
-    name: "숲",
-    bg: "#A9C9A0",
-    paint: (c, w, h, rnd) => {
-      vertical(c, w, h, [
-        [0, "#DCEBD2"],
-        [0.5, "#A9C9A0"],
-        [1, "#5E8A5E"],
-      ]);
-      glow(c, w * 0.75, h * 0.05, h * 0.6, "#FFF7D6", 0.6);
-      // Soft focus (7.27: sharp tree tips looked harsh): the far rows the most blurred, like haze
-      const rows: [number, number, number, string, number][] = [
-        [0.6, 0.2, 26, "#A8C7A1", 9],
-        [0.7, 0.24, 34, "#86AD80", 6],
-        [0.82, 0.3, 46, "#628F63", 4],
-        [0.96, 0.36, 62, "#40694A", 3],
-      ];
-      for (const [y, th, n, col, blur] of rows) {
-        c.filter = `blur(${blur}px)`;
-        treeRow(c, w, rnd, h * y, h * th, n, col);
-      }
-      c.filter = "none";
-    },
-  },
 ];
 
 const presetCache = new Map<string, Promise<string>>();
@@ -330,6 +274,15 @@ export function presetImageUrl(id: string): Promise<string> {
 }
 
 export const isPresetImage = (image: string) => image.startsWith("preset:");
+
+/** A theme whose built-in picture no longer exists (숲 was removed 12-08) loses the picture instead of failing to load. */
+export function withKnownImage<T extends { image?: string; imageTone?: string }>(spec: T): T {
+  if (!spec.image || !isPresetImage(spec.image) || BG_PRESETS.some((b) => `preset:${b.id}` === spec.image)) return spec;
+  const rest = { ...spec };
+  delete rest.image;
+  delete rest.imageTone;
+  return rest;
+}
 
 /** URL for ThemeSpec.image (built-in or a saved file), or null while loading / when unset. */
 export function imageUrl(image: string): Promise<string> {

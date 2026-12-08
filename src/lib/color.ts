@@ -1,4 +1,4 @@
-/** Small color helpers: hex parsing, HSL, WCAG contrast, and palette input parsing. */
+/** Small color helpers: hex parsing, HSL, WCAG contrast, and hex normalizing. */
 
 export type RGB = [number, number, number];
 
@@ -59,18 +59,6 @@ export function fromHsl(h: number, s: number, l: number): string {
   return rgbToHex([f(0) * 255, f(8) * 255, f(4) * 255]);
 }
 
-/** Lower the lightness (keeping hue) until `color` reaches `min` contrast against `bg`. */
-export function darkenUntil(color: string, bg: string, min: number, maxSat = 1): string {
-  let [h, s, l] = toHsl(color);
-  s = Math.min(s, maxSat);
-  let c = fromHsl(h, s, l);
-  while (contrast(c, bg) < min && l > 0) {
-    l = Math.max(0, l - 0.02);
-    c = fromHsl(h, s, l);
-  }
-  return c;
-}
-
 /**
  * Move the lightness (keeping hue) away from the background until `color` reaches `min` contrast:
  * darker on light backgrounds, lighter on dark ones.
@@ -88,16 +76,3 @@ export function ensureContrast(color: string, bg: string, min: number, maxSat = 
 }
 
 export const isDark = (hex: string) => luminance(hex) < 0.18;
-
-/**
- * Pull hex colors out of whatever the user pasted:
- * a Colorhunt link (colorhunt.co/palette/222831393e4600adb5eeeeee), or codes like "#F8B195, F67280".
- * Returns null unless exactly 4 colors can be found.
- */
-export function parsePaletteInput(text: string): string[] | null {
-  const hunt = text.match(/palette\/([0-9a-f]{24})\b/i);
-  if (hunt) return hunt[1].match(/.{6}/g)!.map(normHex);
-  const codes = text.match(/#?\b[0-9a-f]{6}\b/gi);
-  if (!codes || codes.length !== 4) return null;
-  return codes.map(normHex);
-}

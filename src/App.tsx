@@ -56,7 +56,7 @@ import {
 import * as T from "./lib/tasks";
 import { DAY_NAMES, clamp, mondayOf, setClock12 } from "./lib/time";
 import { exampleRoutineSlot } from "./sampleData";
-import { BG_PRESETS, averageColor, isPresetImage, useImageUrl } from "./lib/backgrounds";
+import { BG_PRESETS, averageColor, isPresetImage, useImageUrl, withKnownImage } from "./lib/backgrounds";
 import type { Block, DayIndex, GridSettings, Sticker, StickerView, Task, ThemeSlot, ThemeSpec } from "./types";
 import "./App.css";
 
@@ -454,8 +454,8 @@ export default function App() {
       setGrid(g);
       const t = gridToday(g);
       setToday(t);
-      if (s?.theme?.colors?.length === 4) setTheme(s.theme);
-      if (Array.isArray(s?.themeSlots)) setThemeSlots(s.themeSlots);
+      if (s?.theme?.colors?.length === 4) setTheme(withKnownImage(s.theme));
+      if (Array.isArray(s?.themeSlots)) setThemeSlots(s.themeSlots.map((t) => ({ ...t, spec: withKnownImage(t.spec) })));
       stickerHist.reset(Array.isArray(s?.stickers) ? unfoldStickers(s.stickers) : []);
       // First run (or first time since help existed): show the tutorial once.
       if (!s?.tutorialSeen) {

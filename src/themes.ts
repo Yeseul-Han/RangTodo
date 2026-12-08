@@ -88,13 +88,24 @@ export const DEFAULT_THEME: ThemeSpec = presetSpec(STYLE_PRESETS.paper[0], "pape
 export const GLASS_THEME: ThemeSpec = presetSpec(STYLE_PRESETS.glass[0], "glass");
 export const PAPER_THEME: ThemeSpec = presetSpec(STYLE_PRESETS.paper[1], "paper");
 
-/** Contrast targets per style. Glass sits over any wallpaper, so it asks for more. */
-const TEXT_CONTRAST: Record<ThemeStyle, { text: number; sub: number }> = {
-  glass: { text: 15, sub: 8 },
-  paper: { text: 13, sub: 7 },
-  diary: { text: 13, sub: 7 },
-  pop: { text: 9, sub: 4.5 },
+/**
+ * Contrast targets per style (WCAG: text ≥ 4.5, UI parts like check circles ≥ 3 — every style must meet these).
+ * - text / sub: main and secondary text. Glass sits over any wallpaper, so it asks for more.
+ * - ink: colored check circles and block lines against what they sit on. Grays always get 3.5;
+ *   this is the floor for colored ones. 노트 (pastel notes on pale paper) needs the full 3 (12-08:
+ *   its pastel circles vanished); the others keep 1.4 so yellow stays yellow (7.22 decision).
+ */
+const CONTRAST: Record<ThemeStyle, { text: number; sub: number; ink: number }> = {
+  glass: { text: 15, sub: 8, ink: 1.4 },
+  paper: { text: 13, sub: 7, ink: 1.4 },
+  diary: { text: 13, sub: 7, ink: 3 },
+  pop: { text: 9, sub: 4.5, ink: 1.4 },
 };
+/** The accent is also text (today's date, links), so it gets the text minimum */
+const ACCENT_CONTRAST = 4.5;
+/** 노트 sticky notes: the block color mixed into this paper (App.css `:root[data-style="diary"] .block`) */
+export const NOTE_PAPER = "#FFFDF4";
+const NOTE_MIX = 0.62;
 
 /**
  * Turn four picked colors into everything the UI needs, keeping text readable:
@@ -115,8 +126,7 @@ export function resolvePalette(spec: ThemeSpec, under?: Under): Palette {
   // Hand-tuned preset colors only fit the background they were tuned on.
   const preset = PRESETS.find((p) => p.id === spec.presetId);
   const hints = (spec.bg ?? undefined) === preset?.bg;
-  const dark = isDark(surface);
-  const need = TEXT_CONTRAST[spec.style];
+  const need = CONTRAST[spec.style];
 
   // What the widget's own text actually sits on: the sheet color, or a photo seen through the sheet-color veil.
   const veil = spec.imageVeil ?? DEFAULT_VEIL;
@@ -151,23 +161,33 @@ export function resolvePalette(spec: ThemeSpec, under?: Under): Palette {
   const popPicked = pickedOr(surface);
   const popText = popPicked ?? autoText(surface);
   const popSub = subOf(popText, surface, !!popPicked);
-  // Inside blocks: glass blocks are a sheet-color film over the backdrop; paper blocks are close to the sheet
-  const blockBg = spec.style === "glass" ? mix(surface, backdrop, 0.62) : surface;
+  // Notes keep their own colors (shadow and glue strip set them apart); other styles push colors off the sheet
+  const blocks = cols.map((c) =>
+    spec.style !== "diary" && contrast(c, surface) < 1.5 ? ensureContrast(c, surface, 1.5) : c,
+  ) as Palette["blocks"];
+  // Inside blocks: glass blocks are a sheet-color film over the backdrop; paper blocks are close to the sheet;
+  // 노트 blocks are the note colors, so text is fitted to the darkest note
+  const blockBg =
+    spec.style === "glass"
+      ? mix(surface, backdrop, 0.62)
+      : spec.style === "diary"
+        ? blocks.map((c) => mix(c, NOTE_PAPER, NOTE_MIX)).sort((a, b) => luminance(a) - luminance(b))[0]
+        : surface;
   const blockPicked = pickedOr(blockBg);
   const blockText = blockPicked ?? (contrast(text, blockBg) >= need.text ? text : autoText(blockBg));
   const blockSub = subOf(blockText, blockBg, !!blockPicked);
 
-  const vivid = [...cols].sort((a, b) => score(b) - score(a))[0];
-  const accent = (hints && spec.accent) || ensureContrast(vivid, dark ? surface : WHITE, 3);
+  // The most vivid color once it reads as text: a yellow darkened to brown loses to a blue that barely changed
+  const readable = (c: string) => ensureContrast(c, surface, ACCENT_CONTRAST);
+  const accent = hints && spec.accent ? readable(spec.accent) : cols.map(readable).sort((a, b) => score(b) - score(a))[0];
   const onAccent = contrast(WHITE, accent) >= 3 ? WHITE : "#1A1A1A";
 
-  const blocks = cols.map((c) => (contrast(c, surface) < 1.5 ? ensureContrast(c, surface, 1.5) : c)) as Palette["blocks"];
-  // A gray has only its lightness to stand out with; a vivid color reads by hue at a much lower contrast,
+  // A gray has only its lightness to stand out with; a vivid color reads by hue at a lower contrast,
   // and keeps its look (yellow stays yellow) unless it nearly matches the background.
   const inkOn = (bg: string) =>
     blocks.map((c) => {
-      const need = toHsl(c)[1] < 0.3 ? 3.5 : 1.4;
-      return contrast(c, bg) < need ? ensureContrast(c, bg, need) : c;
+      const min = toHsl(c)[1] < 0.3 ? 3.5 : need.ink;
+      return contrast(c, bg) < min ? ensureContrast(c, bg, min) : c;
     }) as Palette["blocks"];
   const listInk = inkOn(backdrop);
   const blockInk = inkOn(blockBg);

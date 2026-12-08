@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Check } from "lucide-react";
 import type { Block, DayIndex, GridSettings } from "../types";
-import { DAY_NAMES, clamp, formatRange, formatRangeParts, formatTime, hourLabel, snapTo } from "../lib/time";
+import { DAY_NAMES, clamp, formatRange, formatRangeParts, formatTime, hourLabel, isClock12, snapTo } from "../lib/time";
 import { layoutDay } from "../lib/layout";
 import type { GridItem } from "../lib/tasks";
 
@@ -259,7 +259,7 @@ export function TimeGrid(props: Props) {
   const hours = Array.from({ length: Math.ceil(span) }, (_, i) => grid.startHour + i);
 
   return (
-    <div className="week">
+    <div className={`week ${isClock12() ? "is-12h" : ""}`}>
       <div className="week-head">
         <div className="time-col" />
         {columns.map((c, i) => (

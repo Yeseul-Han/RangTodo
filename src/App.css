@@ -7,7 +7,6 @@
 :root {
   --font: "Pretendard", "Segoe UI Variable", "Segoe UI", "Malgun Gothic", sans-serif;
   --radius: 12px;
-  --block-radius: 8px;
 }
 
 :root[data-style="glass"] {
@@ -20,7 +19,6 @@
   --block-border: 1px solid color-mix(in srgb, var(--c-surface) 85%, transparent);
   /* tinted with the (auto) text color: a light surface wash under white text was unreadable (7.22) */
   --btn-bg: color-mix(in srgb, var(--c-text) 13%, transparent);
-  --block-radius: 8px;
 }
 
 :root[data-style="paper"] {
@@ -31,7 +29,6 @@
   /* --block-bg for paper depends on each block's --bc, so it is set on .block below */
   --block-border: none;
   --btn-bg: color-mix(in srgb, var(--c-sub) 14%, var(--c-surface));
-  --block-radius: 0;
 }
 
 /* Diary (노트, 7.26; was named 종이): a ruled paper notebook. Lines in the pen's ink (accent), today marked with a highlighter,
@@ -43,14 +40,14 @@
   --today-bg: color-mix(in srgb, #FFE066 22%, transparent);
   --block-border: none;
   --btn-bg: color-mix(in srgb, var(--c-sub) 12%, var(--c-surface));
-  --block-radius: 1px;
   --margin-line: color-mix(in srgb, #E5737A 60%, transparent);
 }
-/* Binder holes in the left margin (inside the content's left padding) */
+/* Binder holes in their own left margin: header, content and footer start past them (12-08: the title sat
+   right against a hole) */
 :root[data-style="diary"] .widget::before {
   content: "";
   position: absolute;
-  left: 3px;
+  left: 4px;
   top: 8px;
   bottom: 8px;
   width: 8px;
@@ -58,10 +55,13 @@
   background: radial-gradient(circle at 4px 50%, color-mix(in srgb, var(--c-text) 22%, transparent) 2.4px, transparent 3px) 0 0 / 8px 26px repeat-y;
 }
 /* Sticky notes: palette color, a darker glue strip on top, a soft lift shadow, set down a little crooked */
+:root[data-style="diary"] .topbar, :root[data-style="diary"] .bottombar { padding-left: 28px; }
+:root[data-style="diary"] .content { padding-left: 20px; }
+:root[data-style="diary"] .widget.is-list-only .topbar { padding-left: 20px; }
 :root[data-style="diary"] .block {
   background:
     linear-gradient(to bottom, color-mix(in srgb, var(--bc) 30%, transparent) 0 4px, transparent 4px),
-    color-mix(in srgb, var(--bc) 62%, #FFFDF4);
+    color-mix(in srgb, var(--bc) 62%, #FFFDF4); /* = themes.ts NOTE_PAPER, NOTE_MIX */
   box-shadow: 1px 2px 3px rgba(40, 30, 10, 0.18), 0 0 0 0.5px rgba(40, 30, 10, 0.08);
 }
 :root[data-style="diary"] .day-col:nth-child(odd) .block:nth-of-type(odd),
@@ -84,7 +84,6 @@
   --today-bg: color-mix(in srgb, var(--c-accent) 8%, transparent);
   --block-border: 2px solid var(--c-text);
   --btn-bg: color-mix(in srgb, var(--c-text) 8%, var(--c-surface));
-  --block-radius: 6px;
 }
 :root[data-style="pop"] .widget { border-width: 2px; }
 :root[data-style="pop"] .block {
@@ -197,7 +196,6 @@ button {
   padding: 6px 12px 10px 18px;
   flex: none;
 }
-.hint { font-size: calc(11px * var(--fs, 1)); color: var(--c-sub); }
 
 .lock-btn {
   width: 30px;
@@ -254,11 +252,14 @@ button {
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
+/* Room above the first hour line, so its label can be centered on the line like every other hour
+   (12-08: "오전 9" used to hang below the line). With 오전/오후 the marker sits above the line. */
 .week-body {
   height: 100%;
   display: flex;
-  padding-bottom: 2px;
+  padding: 7px 0 2px;
 }
+.week.is-12h .week-body { padding-top: 11px; }
 
 .time-label {
   position: absolute;
@@ -268,8 +269,8 @@ button {
   color: var(--c-sub);
   font-variant-numeric: tabular-nums;
 }
-.time-label:first-child { transform: none; }
-.time-half { display: block; font-size: calc(8px * var(--fs, 1)); line-height: 1; text-align: right; opacity: 0.85; }
+/* 오전/오후 above the number: the hour line falls between them */
+.time-half { display: block; font-size: calc(8px * var(--fs, 1)); line-height: 1; text-align: right; }
 
 .day-cols {
   flex: 1;
@@ -301,7 +302,7 @@ button {
   margin-top: 1px;
   padding: 4px 6px 4px 9px;
   overflow: hidden;
-  border-radius: var(--block-radius);
+  border-radius: var(--block-r, 6px); /* from the theme's corner radius (applyTheme) */
   background: var(--block-bg);
   border: var(--block-border);
   font-size: calc(11px * var(--fs, 1));
@@ -621,7 +622,8 @@ button {
 .block .check { position: absolute; top: 4px; right: 4px; z-index: 2; width: 14px; height: 14px; }
 .block-title { padding-right: 16px; }
 .block.is-done .block-title { text-decoration: line-through; }
-.block.is-missed { opacity: 0.4; filter: saturate(0.4); }
+/* Missed (past day, not done): faded but still readable — the fill fades, the text only softens */
+.block.is-missed { opacity: 0.8; filter: saturate(0.25); }
 /* Short blocks: one line, title only, check centered */
 .block.is-short { display: flex; align-items: center; padding-top: 0; padding-bottom: 0; }
 .block.is-short .block-title { flex: 1; min-width: 0; }
@@ -788,21 +790,10 @@ button {
   background: var(--c);
   animation: spark 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
 }
-.burst.is-big .spark { animation-duration: 1.25s; }
 @keyframes spark {
   0% { transform: translate(0, 0) scale(1); opacity: 1; }
   100% { transform: translate(var(--dx), var(--dy)) scale(0.2); opacity: 0; }
 }
-.burst-ring {
-  position: absolute;
-  width: 24px;
-  height: 24px;
-  margin: -12px 0 0 -12px;
-  border-radius: 50%;
-  border: 2px solid var(--c-accent);
-  animation: ring 1s ease-out forwards;
-}
-@keyframes ring { to { transform: scale(14); opacity: 0; } }
 
 /* ---------- Theme panel ---------- */
 
@@ -1104,7 +1095,6 @@ button {
 }
 :root :is(.panel, .dialog, .menu, .tour-card, .sticker-help, .toast) { border-radius: min(22px, var(--radius)); }
 :root[data-sharp="1"] .lock-btn { border-radius: 0; }
-.block { border-radius: var(--block-r, 6px); }
 
 /* Tooltips inside the theme panel: wrap and open to the right */
 .theme-panel [data-tip]:hover::after { left: 0; right: auto; white-space: normal; width: max-content; max-width: 180px; }

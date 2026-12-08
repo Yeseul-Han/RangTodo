@@ -41,11 +41,10 @@ npm run tauri build    # 설치 파일(.exe/.msi) 생성
 작업 후에는 최소한 `npm run build` 가 통과하는지 확인한다. 화면 변경은 앱을 실행해 확인한다.
 - **화면 검수 때 꼭 볼 것 (사용자 당부)**: 접힌 창(약 300px)처럼 좁은 창, 오전/오후 표시, 글자 크기 키움에서 글자·툴팁·탭 이름이 잘리거나 넘치지 않는지. 버튼마다 툴팁을 올려 보고, 목록 줄의 정렬(아이콘·시간이 한 줄로 서는지)도 본다. 새 기본 스타일·팔레트면 모든 스타일에서 본다.
 - **테스트 도구는 [scripts/dev/](scripts/dev/README.md)에 있다** (캡처 `snap.ps1`, 자르기 `crop.ps1`, 흰 창 `whitebg.ps1`, 크기 `resize.ps1`, 최소화 확인 `winstate.ps1`, CDP `cdp/eval.mjs`·`drag.mjs`·`hover.mjs`). 스크래치패드에 새로 만들지 말고 이걸 쓰고, 고치거나 새로 만들면 여기에 둔다.
-- 스크린샷만 필요하면: `scripts/dev/snap.ps1` (PowerShell + System.Drawing, `SetProcessDPIAware` 호출 후 창 제목 "TimeTable"로 찾기).
+- 스크린샷만 필요하면: `scripts/dev/snap.ps1` (PowerShell + System.Drawing, 창 제목 "TimeTable"로 찾기). DPI 인식(`SetProcessDPIAware`)을 켜지 않으면 좌표가 어긋나 잘린다.
 - 드래그 같은 상호작용 테스트는 computer-use 도구로 한다. `request_access`에 앱 이름 `timetable.exe`를 넘겨야 한다 ("TimeTable"은 못 찾음). 위젯이 4K 모니터에서 작게 보이므로 `zoom`으로 확대해서 좌표를 계산한다. 드래그는 `left_mouse_down` → `mouse_move` 여러 번 → `left_mouse_up`.
 - 개발 모드에서 위젯을 클릭하고 F5를 누르면 페이지가 새로고침되어 저장본 불러오기를 확인할 수 있다.
 - 화면만 빠르게 보려면 내장 브라우저로 `http://localhost:1420`을 연다. `src/devStub.ts`가 개발 모드에서 Tauri API를 가짜로 채워서 일반 브라우저에서도 렌더링된다 (저장은 안 됨, 예시 데이터로 시작). 창 크기는 980x600으로 맞춘다.
-- 포커스 동작 스크린샷은 `SetForegroundWindow`로 위젯을 앞으로 가져온 뒤 찍는다.
 
 ## 구조
 
@@ -60,14 +59,14 @@ src/
   App.css                 모든 스타일. 테마 레이어 → 기본 → 위젯 틀 → 그리드 → 편집 상호작용 → 할일 패널 → 대화상자 → 메뉴 → 반짝임
   types.ts                Task, Slot, Block, ThemeSpec, ThemeSlot, Sticker, Palette, GridSettings 타입
   themes.ts               스타일 목록(STYLES: 기본(id "paper")·유리·노트(id "diary", 줄노트·포스트잇)·팝, 설명), 스타일별 팔레트(STYLE_PRESETS, 첫 번째가 기본),
-                          4색 → 전체 팔레트 계산(resolvePalette, 스타일별 대비 목표 TEXT_CONTRAST), applyTheme(), opacityOf, isRounded
+                          4색 → 전체 팔레트 계산(resolvePalette, 스타일별 대비 목표 CONTRAST), applyTheme(), opacityOf, radiusOf
   sampleData.ts           첫 실행 때만 쓰는 예시 할일
   components/
     TimeGrid.tsx          시간 그리드 (columns 7개 = 주간, 1개 = 하루) + 포인터 상호작용
                           (드래그 생성·이동·위아래 리사이즈, 더블클릭, 우클릭, 체크 버튼, 목록으로 끌어내기)
     TaskPanel.tsx         오른쪽 할일 목록 (주간: 지난 일/오늘/이번 주/언젠가/완료 묶음, 하루 보기: 그날 TODO(dayTodo).
                           추가, 체크, 지우기, 접기, 너비 조절, fill = 시간표 접기 때 전체 너비)
-    Sparkles.tsx          체크 반짝임 효과 (useSparkles + SparkleLayer). `big` 효과는 7.7부터 안 씀
+    Sparkles.tsx          체크 반짝임 효과 (useSparkles + SparkleLayer)
     BlockEditor.tsx       할일 편집 대화상자 (제목, 요일·시간(칸에 있을 때만), 색, 매주 반복, 메모)
     BlockMenu.tsx         블록 우클릭 메뉴 (편집, 복제, 매주 반복 켜기/끄기, 색, 시간표에서 빼기, 삭제)
     SlotPanel.tsx         루틴 보관함 패널 (반복 할일 묶음 저장·불러오기, 맨 아래 할일 전부 지우기)
@@ -92,10 +91,11 @@ src/
     fonts.ts              추천 글꼴, 설치 여부 확인(fontInstalled: 캔버스 너비 비교), listFonts(Rust list_fonts + 확인)
     tooltips.ts           data-tip 툴팁 방향: 마우스를 올릴 때 너비를 재서 창·패널 안에 들어가는 쪽으로(data-tip-side, --tip-max). main.tsx에서 설치
     basicStickers.ts      기본 스티커 (테이프·별·하트 등 캔버스로 그려 PNG File로, 색은 고른 대로)
-    backgrounds.ts        배경 사진: 기본 사진(BG_PRESETS: 실사 src + credit, 또는 캔버스로 그림), useImageUrl, 평균색(averageColor)
-    color.ts              색 계산 (HEX↔RGB↔HSL, 섞기, WCAG 대비, darkenUntil, Colorhunt 링크·색 코드 파싱)
+    backgrounds.ts        배경 사진: 기본 사진(BG_PRESETS: 밤하늘·은하수·노을·새벽 안개·파도·맑은 하늘, 캔버스로 그림. 실사 src + credit도 가능), useImageUrl, 평균색(averageColor),
+                          없어진 기본 사진을 쓰던 테마는 사진만 뺌(withKnownImage)
+    color.ts              색 계산 (HEX↔RGB↔HSL, 섞기, WCAG 대비, ensureContrast)
     tasks.ts              할일 모델. 이번 주 상태(체크, 놓임, 지난 일)는 저장하지 않고 계산한다. 모든 수정은 여기 순수 함수로
-    storage.ts            저장 형식(SavedState v7), v1~v6 변환, Rust 저장 명령 호출, 스티커 파일 저장·읽기·정리
+    storage.ts            저장 형식(SavedState v9), v1~v8 변환, Rust 저장 명령 호출, 스티커 파일 저장·읽기·정리
 src-tauri/
   tauri.conf.json         창 설정 (테두리 없음, 투명, alwaysOnBottom, 980x600)
   capabilities/default.json  프론트에서 쓰는 창 API 권한 목록
@@ -110,20 +110,23 @@ src-tauri/
 
 - **색은 컴포넌트에 하드코딩하지 않는다.** 모든 색은 CSS 변수로만 쓴다.
   - 팔레트 변수: `--c-text`, `--c-sub`, `--c-accent`, `--c-surface`, `--b0`~`--b3`(블록 색). `themes.ts`의 `applyTheme()`가 설정한다.
-  - 테마는 `ThemeSpec`(스타일 + 색 4개)으로 저장하고, 글자·강조·바탕색은 `resolvePalette()`가 매번 계산한다 (글자 대비 7 이상, 보조 글자 4 이상, 강조 3 이상, 블록 색은 바탕 대비 1.5 이상). 내장 프리셋만 `text`/`accent`를 직접 지정할 수 있고, 사용자가 색을 바꾸면 지정값은 빠진다.
+  - 테마는 `ThemeSpec`(스타일 + 색 4개)으로 저장하고, 글자·강조·바탕색은 `resolvePalette()`가 매번 계산한다. 내장 프리셋만 `text`/`accent`를 직접 지정할 수 있고(그래도 대비 미달이면 밀어 올림), 사용자가 색을 바꾸면 지정값은 빠진다.
+  - **접근성 (WCAG AA, 사용자 요청 2026-12-08)**: 모든 스타일·팔레트에서 글자는 실제 바탕 대비 **4.5 이상**, 체크 원·선 같은 UI 부품과 큰 글자는 **3 이상**. 목표는 `themes.ts` `CONTRAST`(스타일별 text/sub/ink)와 `ACCENT_CONTRAST`(강조색도 글자로 쓰이므로 4.5). "실제 바탕"을 잘 잡을 것: 노트 블록은 바탕(surface)이 아니라 포스트잇 색(`NOTE_PAPER`에 블록 색 62%) 중 가장 어두운 것 기준. 흐리게 하는 효과(opacity)도 글자 대비를 깎으니 계산에 넣는다(지난 일 블록 0.8).
+  - **새 스타일·팔레트를 넣으면** 브라우저 미리보기 콘솔에서 `import("/src/themes.ts")`로 모든 프리셋의 `resolvePalette` 결과를 돌려 글자·보조·강조·체크 원(listInk) 대비를 숫자로 확인한다. 눈으로만 보지 않는다.
   - 위젯 뒤 화면 맞춤: 투명도 < 0.9·사진 없음·글자색 자동이면 App이 2초마다 `sample_behind`로 화면을 재서(`readUnder`, 블록·패널 등 불투명한 부분 칸은 뺌) `Under{tone, busy}`를 `applyTheme(spec, under)`에 넘긴다. `resolvePalette`의 `backdrop`이 그 색이 된다. 휘도 차 0.04 미만은 무시(깜빡임 방지).
   - 글자 크기(`ThemeSpec.fontScale`): `.widget > header/main/footer`에 `zoom: var(--zoom)`, 그 안은 `--fs: 1`. 팝업(.panel·.menu 등, 화면 좌표로 놓임)은 확대하지 않고 `font-size: calc(Npx * var(--fs, 1))`로 글자만 키운다. **새 font-size도 이렇게 쓴다.** App의 레이아웃 계산(`winW`)은 화면 너비 / zoom, 창 크기를 정할 땐 × zoom. 확대된 영역 안에서 마우스 px로 크기를 계산하면 `uiZoom()`으로 나눈다.
-  - 모서리: `ThemeSpec.radius` px(0~40, 0 = 네모). `--radius`(창), `--ctl-radius`(버튼·입력칸·블록, 조금 작게). 새 둥근 요소는 App.css의 `--ctl-radius` 목록에 넣는다.
+  - 모서리: `ThemeSpec.radius` px(0~40, 0 = 네모). `--radius`(창), `--ctl-radius`(버튼·입력칸, 조금 작게), `--block-r`(블록). 새 둥근 요소는 App.css의 `--ctl-radius` 목록에 넣는다.
   - 사용자 지정 값: `--idle`(배경 불투명도, 테마 패널에서 조절, 모든 스타일. 유리 기본 30%, CSS엔 최소 1%), `ThemeSpec.textColor`(사용자 글자색, 대비 보정 없이 그대로), `--radius`, `--font`, `--c-on-accent`도 `applyTheme()`가 설정한다. 0.75 미만이면 위젯에 `is-sheer`(글자 테두리).
-  - 구조 변수: `--panel-bg`, `--line`, `--block-bg` 등. `App.css`에서 `:root[data-style="glass|paper"]`별로 팔레트 변수를 조합해 정의한다.
-  - 스타일 id와 화면 이름이 다르다: `paper` = "기본"(첫 실행 기본, `DEFAULT_THEME`), `diary` = "노트"(7.26엔 "종이". 줄 노트 + 포스트잇 블록, 바인더 구멍은 `.widget::before`, 기본 모서리 0). 저장된 테마 때문에 id는 바꾸지 않는다.
+  - 구조 변수: `--panel-bg`, `--line`, `--block-bg` 등. `App.css` 맨 위에서 `:root[data-style="..."]` 스타일별로 팔레트 변수를 조합해 정의한다.
+  - 스타일 id와 화면 이름이 다르다: `paper` = "기본"(첫 실행 기본, `DEFAULT_THEME`), `diary` = "노트"(7.26엔 "종이". 줄 노트 + 포스트잇 블록, 바인더 구멍은 `.widget::before`이고 상·하단 바와 내용은 구멍 오른쪽부터 시작(왼쪽 여백 넓힘), 기본 모서리 0). 저장된 테마 때문에 id는 바꾸지 않는다.
   - 체크 원 "톡" 애니메이션은 CSS가 아니라 App `toggleDone`의 `element.animate` (CSS animation은 다시 그려질 때마다 재생돼서 보기 전환 때 튀었음).
-  - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입, `STYLES`, `STYLE_PRESETS`, `DEFAULT_IDLE`/`DEFAULT_RADIUS`, `TEXT_CONTRAST`에 넣고, `--pop-bg` 정의 목록(`:root[data-style="paper"], [diary], [pop]`)에도 넣고 `App.css`에 `:root[data-style="..."]` 블록을 추가한다.
+  - 새 스타일(테마)을 추가할 때는 `ThemeStyle` 타입, `STYLES`, `STYLE_PRESETS`, `DEFAULT_IDLE`/`DEFAULT_RADIUS`, `CONTRAST`에 넣고, `--pop-bg` 정의 목록(`:root[data-style="paper"], [diary], [pop]`)에도 넣고 `App.css`에 `:root[data-style="..."]` 블록을 추가한다.
   - 글자색은 세 벌: `--c-text/--c-sub`(위젯 위, 사진+가림 기준 `backdrop`), `--pop-text/--pop-sub`(팝업·입력칸·툴팁, 배경색 기준), `--block-text/--block-sub`(블록 안). 팝업류는 App.css에서 `--c-text`를 `--pop-text`로 덮어쓴다. **새 팝업 요소를 만들면 그 목록(.panel, .dialog, .menu, .field …)에 넣는다.** 대비가 모자라면 `data-halo`로 글자 테두리. `ThemeSpec.outline`("on"/"off", 없으면 자동)이 이를 덮어쓰고 `data-outline="off"`면 은은한 빛도 끈다. 테두리 색은 `ThemeSpec.outlineColor`(사용자가 고르면 outline도 "on"), 없으면 팔레트의 가장 어두운/밝은 색.
   - 팝 스타일 블록 글자색은 `--b0-on`~`--b3-on`(블록 색 위에서 흰색/검정 중 대비 좋은 쪽).
   - 체크 원·블록 왼쪽 줄은 `--bk`(목록 = `--bN-w`, 블록 = `--bN-k`, 무채색만 대비 3.5로 밈)와 체크 표시색 `--bk-on`. 블록 채우기(팝·노트)는 계속 `--bc`.
   - `--btn-bg`(버튼·칩·호버 바탕): 유리·투명 위젯에선 글자색 덧칠, 팝업 안은 팝업 글자색 기준으로 다시 정의.
 - **시간 표시**: 화면에는 `formatTime`/`formatRange`, 입력칸 값·저장에는 `formatHHMM`(항상 "HH:MM"). `GridSettings.clock12`가 오전/오후 표시.
+- 시간 눈금(`.time-label`)은 모두 그 시각 선에 가운데를 맞춘다. 오전/오후 표시(`.time-half`)가 붙은 눈금은 선이 "오전"과 숫자 사이를 지난다. 첫 눈금이 잘리지 않게 `.week-body` 위쪽 여백(24시간 7px, 오전/오후 11px = `.week.is-12h`).
 - **배경 사진**: `ThemeSpec.image` = "preset:<id>" 또는 스티커 폴더 파일 이름, `imageVeil` = 바탕색 덮기. `.widget-bg`(App)가 그리고 투명도(`--idle`)를 따른다. 파일 정리(prune) 때 테마·내 테마의 사진 파일도 남긴다.
 - **시간 표현**: 자정부터의 시간(소수). `9.5` = 09:30. 자정을 넘기면 24 이상으로 이어간다 (`25` = 다음 날 01:00). 표시할 때는 `formatTime()`을 쓴다.
 - **요일**: `0` = 월요일 … `6` = 일요일.
@@ -164,7 +167,6 @@ src-tauri/
 - 테스트할 때 computer-use 클릭은 직후 포커스를 원래 앱으로 돌려놓아서 포커스 관련 동작을 확인할 수 없다. PowerShell `SetForegroundWindow`로 위젯을 앞으로 가져와 확인한다. 겹침 테스트용 창은 직접 만든 창만 쓰고, 사용자의 기존 창(메모장 등)은 절대 옮기거나 닫지 않는다.
 - 현재 바탕화면 층 모드는 Win+D(바탕화면 보기)에 같이 숨겨진다. 완전히 바탕화면에 붙이려면 WorkerW 방식이 필요하다 (로드맵 참고).
 - PowerShell 스크립트에서 변수 이름은 대소문자를 안 가린다. `param($H)`와 `$h = 창 핸들`이 같은 변수라 창 높이가 65535가 된 적 있음. 테스트 스크립트 변수 이름을 겹치지 않게.
-- PowerShell로 스크린샷을 찍을 때 DPI 인식을 켜지 않으면 좌표가 어긋나 잘린다.
 - 버튼에 기본 안쪽 여백(1px 6px)이 남아 있다. 너비를 줄인 아이콘 버튼은 `padding: 0`이 없으면 아이콘이 한쪽으로 밀린다.
 - 스크롤되는 목록(overflow auto) 안 버튼의 툴팁(`data-tip` ::after)이 목록 밖으로 넘치면 스크롤바가 생겨 줄이 좁아지고, 다시 배치되며 호버가 풀려 떨린다. 그런 목록엔 `scrollbar-gutter: stable`.
 - 높이 제한(max-height)된 세로 flex 목록의 항목은 `flex: none`이 없으면 찌그러져 글자가 반쯤 잘린다 (글꼴 목록).
