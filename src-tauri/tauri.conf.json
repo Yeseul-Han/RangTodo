@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "TimeTable",
+  "productName": "RangTodo",
   "version": "0.1.0",
   "identifier": "com.timetable.widget",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "TimeTable",
+        "title": "랭 투두",
         "width": 980,
         "height": 600,
         "minWidth": 260,
@@ -33,7 +33,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "shortDescription": "바탕화면 주간 시간표 위젯",
+    "shortDescription": "랭 투두 — 바탕화면 주간 시간표 위젯",
     "windows": {
       "nsis": { "languages": ["Korean"] },
       "wix": { "language": "ko-KR" }

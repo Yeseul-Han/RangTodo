@@ -1229,7 +1229,7 @@ export default function App() {
             onClick={() =>
               setConfirmReq({
                 title: "위젯을 종료할까요?",
-                message: "최소화(−)와 달리 작업 표시줄과 트레이에서도 사라져요. 다시 켜려면 시작 메뉴에서 TimeTable을 실행하세요.",
+                message: "최소화(−)와 달리 작업 표시줄과 트레이에서도 사라져요. 다시 켜려면 시작 메뉴에서 RangTodo를 실행하세요.",
                 confirmLabel: "종료",
                 danger: true,
                 onConfirm: () => {

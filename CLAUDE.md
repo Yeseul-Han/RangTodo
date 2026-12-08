@@ -1,10 +1,13 @@
-# TimeTable — 데스크탑 시간표 위젯
+# 랭 투두 (RangTodo) — 데스크탑 시간표 위젯
+
+> 12-08에 "TimeTable"에서 이름을 바꿨다. 화면 이름 = **랭 투두**(창 제목·트레이·설치 화면 설명), 영문 = **RangTodo**(`productName`: 설치 파일·시작 메뉴·설치 폴더). 내부 이름은 그대로: identifier `com.timetable.widget`(= 저장 폴더, 바꾸면 사용자 데이터를 못 찾음), Cargo 패키지·개발 exe `timetable`, npm 패키지 `timetable`.
 
 윈도우 바탕화면에 띄워두는, 꾸밀 수 있는 **주간 루틴 + 할일** 위젯. 할일을 목록에 적고 주간 시간표 칸으로 끌어다 놓고, 하면 체크한다. 대학 시간표처럼 블록을 끌어서 추가·이동·늘이고, 잠금으로 확정하고, 색 팔레트와 이미지 스티커로 꾸민다. 캘린더(특정 날짜 일정·예외)는 만들지 않는다.
 
 **세션 시작 시 반드시 읽을 것**
 - [docs/ROADMAP.md](docs/ROADMAP.md) — 진행 상황 체크리스트. 어디까지 했고 다음에 뭘 할지
 - [docs/DECISIONS.md](docs/DECISIONS.md) — 사용자와 합의한 제품 결정사항과 그 이유
+- `docs/PRIVATE.md` — 사용자 개인 메모 (**git에 안 올림**, `.gitignore`). 배포 대상·홍보·판매·가격 같은 사업 계획은 **여기에만** 적는다. DECISIONS·ROADMAP·커밋 메시지에 쓰지 않는다 (사용자 요청 12-08: 저장소를 나중에 공개할 수 있음)
 
 사용자는 세션을 자주 초기화하며 작업한다. **이 문서들이 유일한 인수인계 수단이다.**
 
@@ -20,7 +23,7 @@
 - 사용자가 git 백업을 요청했다 (2026-12-07). **로드맵 항목 하나를 끝내고 `npm run build`가 통과하면** 문서 갱신까지 포함해 `main` 브랜치에 커밋한다. 이건 사용자가 미리 허락한 것이므로 따로 묻지 않는다.
 - 커밋 메시지는 한국어 한 줄 요약 + 필요하면 본문. 예: `2단계: 블록 드래그 이동 구현`
 - 빌드가 깨진 상태로는 커밋하지 않는다.
-- 원격 저장소: GitHub `Yeseul-Han/TimeTable` (**private**, 12-08 소스 백업용으로 만듦, `origin`). push는 사용자가 요청할 때만 한다. 배포용 공개 저장소는 나중에 따로 만들 예정 (사용자).
+- 원격 저장소: GitHub `Yeseul-Han/RangTodo` (**private**, 12-08 소스 백업용으로 만듦, 처음 이름 TimeTable, `origin`). push는 사용자가 요청할 때만 한다. 공개 여부는 사용자가 정한다 (`docs/PRIVATE.md`).
 
 ## 기술 스택
 
@@ -43,8 +46,8 @@ npm run tauri build    # 설치 파일(.exe/.msi) 생성
 작업 후에는 최소한 `npm run build` 가 통과하는지 확인한다. 화면 변경은 앱을 실행해 확인한다.
 - **화면 검수 때 꼭 볼 것 (사용자 당부)**: 접힌 창(약 300px)처럼 좁은 창, 오전/오후 표시, 글자 크기 키움에서 글자·툴팁·탭 이름이 잘리거나 넘치지 않는지. 버튼마다 툴팁을 올려 보고, 목록 줄의 정렬(아이콘·시간이 한 줄로 서는지)도 본다. 새 기본 스타일·팔레트면 모든 스타일에서 본다.
 - **테스트 도구는 [scripts/dev/](scripts/dev/README.md)에 있다** (캡처 `snap.ps1`, 자르기 `crop.ps1`, 흰 창 `whitebg.ps1`, 크기 `resize.ps1`, 최소화 확인 `winstate.ps1`, CDP `cdp/eval.mjs`·`drag.mjs`·`hover.mjs`). 스크래치패드에 새로 만들지 말고 이걸 쓰고, 고치거나 새로 만들면 여기에 둔다.
-- 스크린샷만 필요하면: `scripts/dev/snap.ps1` (PowerShell + System.Drawing, 창 제목 "TimeTable"로 찾기). DPI 인식(`SetProcessDPIAware`)을 켜지 않으면 좌표가 어긋나 잘린다.
-- 드래그 같은 상호작용 테스트는 computer-use 도구로 한다. `request_access`에 앱 이름 `timetable.exe`를 넘겨야 한다 ("TimeTable"은 못 찾음). 위젯이 4K 모니터에서 작게 보이므로 `zoom`으로 확대해서 좌표를 계산한다. 드래그는 `left_mouse_down` → `mouse_move` 여러 번 → `left_mouse_up`.
+- 스크린샷만 필요하면: `scripts/dev/snap.ps1` (PowerShell + System.Drawing, 창 제목 "랭 투두"로 찾기). DPI 인식(`SetProcessDPIAware`)을 켜지 않으면 좌표가 어긋나 잘린다.
+- 드래그 같은 상호작용 테스트는 computer-use 도구로 한다. `request_access`에 앱 이름 `timetable.exe`(개발 모드)를 넘겨야 한다 (창 제목으로는 못 찾음). 위젯이 4K 모니터에서 작게 보이므로 `zoom`으로 확대해서 좌표를 계산한다. 드래그는 `left_mouse_down` → `mouse_move` 여러 번 → `left_mouse_up`.
 - 개발 모드에서 위젯을 클릭하고 F5를 누르면 페이지가 새로고침되어 저장본 불러오기를 확인할 수 있다.
 - 화면만 빠르게 보려면 내장 브라우저로 `http://localhost:1420`을 연다. `src/devStub.ts`가 개발 모드에서 Tauri API를 가짜로 채워서 일반 브라우저에서도 렌더링된다 (저장은 안 됨, 예시 데이터로 시작). 창 크기는 980x600으로 맞춘다.
 

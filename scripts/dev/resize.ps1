@@ -4,7 +4,7 @@ using System; using System.Text; using System.Runtime.InteropServices;
 public class RW {
  public delegate bool EP(IntPtr h, IntPtr l);
  [DllImport("user32.dll")] public static extern bool EnumWindows(EP cb, IntPtr l);
- [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+ [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
@@ -13,6 +13,6 @@ public class RW {
 }
 "@
 [RW]::SetProcessDPIAware() | Out-Null
-$hwnd=[RW]::Find("TimeTable"); $r=New-Object RW+RECT; [RW]::GetWindowRect($hwnd,[ref]$r) | Out-Null
+$hwnd=[RW]::Find((-join [char[]](0xB7AD,0x20,0xD22C,0xB450))); $r=New-Object RW+RECT; [RW]::GetWindowRect($hwnd,[ref]$r) | Out-Null
 if ($W -gt 0) { [RW]::SetWindowPos($hwnd,[IntPtr]::Zero,$r.R-$W,$r.T,$W,$H,0x14) | Out-Null }
 "$($r.L),$($r.T),$($r.R-$r.L)x$($r.B-$r.T)"

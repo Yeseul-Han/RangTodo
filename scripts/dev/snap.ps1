@@ -1,5 +1,5 @@
 param([string]$Name = "snap", [switch]$Focus, [switch]$Print, [double]$Scale = 0.4)
-# Captures the TimeTable widget window (optionally bringing it to the foreground first).
+# Captures the widget window (title "랭 투두") (optionally bringing it to the foreground first).
 Add-Type -AssemblyName System.Drawing
 if (-not ("TTWin2" -as [type])) {
 Add-Type @"
@@ -7,7 +7,7 @@ using System; using System.Text; using System.Runtime.InteropServices;
 public class TTWin2 {
  public delegate bool EP(IntPtr h, IntPtr l);
  [DllImport("user32.dll")] public static extern bool EnumWindows(EP cb, IntPtr l);
- [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+ [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
  [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, int f, int e);
@@ -19,7 +19,7 @@ public class TTWin2 {
 "@
 }
 [TTWin2]::SetProcessDPIAware() | Out-Null
-$hw = [TTWin2]::Find("TimeTable")
+$hw = [TTWin2]::Find((-join [char[]](0xB7AD,0x20,0xD22C,0xB450)))
 if ($hw -eq [IntPtr]::Zero) { "widget window not found"; exit 1 }
 if ($Focus) { [TTWin2]::keybd_event(0x12,0,0,0); [TTWin2]::SetForegroundWindow($hw) | Out-Null; [TTWin2]::keybd_event(0x12,0,2,0); Start-Sleep -Milliseconds 900 }
 $r = New-Object TTWin2+RECT; [TTWin2]::GetWindowRect($hw, [ref]$r) | Out-Null
