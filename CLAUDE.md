@@ -39,7 +39,8 @@ npm run tauri build    # 설치 파일(.exe/.msi) 생성
 ```
 
 작업 후에는 최소한 `npm run build` 가 통과하는지 확인한다. 화면 변경은 앱을 실행해 확인한다.
-- 스크린샷만 필요하면: PowerShell + System.Drawing, `SetProcessDPIAware` 호출 후 창 제목 "TimeTable"로 찾기.
+- **테스트 도구는 [scripts/dev/](scripts/dev/README.md)에 있다** (캡처 `snap.ps1`, 자르기 `crop.ps1`, 흰 창 `whitebg.ps1`, 크기 `resize.ps1`, 최소화 확인 `winstate.ps1`, CDP `cdp/eval.mjs`·`drag.mjs`·`hover.mjs`). 스크래치패드에 새로 만들지 말고 이걸 쓰고, 고치거나 새로 만들면 여기에 둔다.
+- 스크린샷만 필요하면: `scripts/dev/snap.ps1` (PowerShell + System.Drawing, `SetProcessDPIAware` 호출 후 창 제목 "TimeTable"로 찾기).
 - 드래그 같은 상호작용 테스트는 computer-use 도구로 한다. `request_access`에 앱 이름 `timetable.exe`를 넘겨야 한다 ("TimeTable"은 못 찾음). 위젯이 4K 모니터에서 작게 보이므로 `zoom`으로 확대해서 좌표를 계산한다. 드래그는 `left_mouse_down` → `mouse_move` 여러 번 → `left_mouse_up`.
 - 개발 모드에서 위젯을 클릭하고 F5를 누르면 페이지가 새로고침되어 저장본 불러오기를 확인할 수 있다.
 - 화면만 빠르게 보려면 내장 브라우저로 `http://localhost:1420`을 연다. `src/devStub.ts`가 개발 모드에서 Tauri API를 가짜로 채워서 일반 브라우저에서도 렌더링된다 (저장은 안 됨, 예시 데이터로 시작). 창 크기는 980x600으로 맞춘다.
@@ -48,6 +49,7 @@ npm run tauri build    # 설치 파일(.exe/.msi) 생성
 ## 구조
 
 ```
+scripts/dev/              테스트 도구 (README 참고, 앱에는 안 들어감)
 src/
   main.tsx                진입점. devStub을 가장 먼저 import
   devStub.ts              개발 모드 + 일반 브라우저일 때만 Tauri API 가짜 객체를 채움
@@ -175,7 +177,7 @@ src-tauri/
 - 위젯이 Claude 앱 등 다른 창에 가려져 있으면 화면 캡처(CopyFromScreen)에 위젯이 안 찍힌다. `PrintWindow(hwnd, dc, 2)`(PW_RENDERFULLCONTENT)를 쓰면 가려져 있어도 위젯 내용을 캡처할 수 있다.
 - computer-use로 위젯을 처음 클릭하면 창 활성화만 되고 버튼이 안 눌릴 때가 있다. 결과가 안 바뀌었으면 한 번 더 누른다.
 - computer-use의 `type`은 클립보드를 거쳐 입력해서 **사용자 클립보드를 덮어쓴다**. 꼭 필요할 때만 쓰고, 썼으면 사용자에게 알린다.
-- computer-use 클릭 전에 다른 앱(카카오톡 등)이 앞에 오면 막힌다. `snap.ps1 -Focus`(SetForegroundWindow)로 위젯을 먼저 앞으로 가져온다.
+- computer-use 클릭 전에 다른 앱(카카오톡 등)이 앞에 오면 막힌다. `scripts/dev/snap.ps1 -Focus`(SetForegroundWindow)로 위젯을 먼저 앞으로 가져온다.
 - 위젯의 파일 선택 창(`<input type=file>`)은 `msedgewebview2.exe` 소유라서 computer-use 권한을 따로 받아야 조작할 수 있다.
 - `tauri.conf.json`의 `dragDropEnabled: false`여야 웹뷰가 HTML 파일 끌어놓기(`drop` 이벤트, `dataTransfer.files`)를 받는다. 켜져 있으면 Tauri가 가로챈다.
 - 프론트에서 Rust로 큰 바이트를 보낼 때는 `invoke(cmd, Uint8Array, { headers })` + Rust `tauri::ipc::Request`(`InvokeBody::Raw`)를 쓴다. 돌려받을 때는 `tauri::ipc::Response` → JS에서 ArrayBuffer. JSON 배열로 보내면 느리다.
@@ -188,8 +190,8 @@ src-tauri/
 - 캔버스 그라디언트에 `"transparent"`를 끝 색으로 쓰면 투명한 **검정**으로 섞여 밝은 그림에 회색 테두리가 생긴다. 같은 색의 alpha 0을 쓴다 (`backgrounds.ts` `clearOf`).
 - 내장 브라우저 미리보기 창이 좁으면 스크린샷이 뷰포트 일부만 찍힌다. 수치는 JS로 재고, 그림은 760×500 이하로 줄여서 본다.
 - `loadState()`는 파일이 없으면 null, 읽기 실패면 **throw**. App은 실패하면 다시 시도하고, 끝내 안 되면 `loadFailed`로 경고만 띄우고 `loaded`를 켜지 않는다(= 저장 안 함). 예시 데이터로 사용자 파일을 덮어쓰면 안 된다.
-- 실제 위젯의 DOM·콘솔을 보려면 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223 npm run tauri dev`로 켜고 `http://127.0.0.1:9223/json`의 webSocketDebuggerUrl로 `Runtime.evaluate` (Node 22 내장 WebSocket으로 짧은 스크립트).
+- 실제 위젯의 DOM·콘솔을 보려면 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223 npm run tauri dev`로 켜고 `http://127.0.0.1:9223/json`의 webSocketDebuggerUrl로 `Runtime.evaluate` (`scripts/dev/cdp/eval.mjs`).
 - `npx tsc -b`는 `vite.config.js`·`*.tsbuildinfo`를 만든다(.gitignore에 있음). 타입 확인은 `npx tsc --noEmit -p tsconfig.json` 또는 `npm run build`.
 - 웹뷰 화면이 창보다 최대 1px 크게 잡힐 수 있다(배율 150% 등 소수 DPI). 창 가장자리에 붙는 테두리는 오른쪽·아래가 잘린다 → 유리 스타일은 `.widget::before`로 `inset: 0 1px 1px 0`에 그린다.
 - 유리 스타일의 그리드 선(`--line`, `--grid-frame`)은 `--c-sub`(자동 글자색)에서 만든다. `--c-surface`로 만들면 밝은 바탕화면에서 안 보인다. 팝업 안에서는 `--pop-sub`로 다시 정의.
-- 밝은 바탕 테스트: 스크래치패드 `whitebg.ps1`로 직접 만든 흰 창을 위젯 뒤에 몇 초 깔고 `snap.ps1 -Focus`로 캡처 (사용자 창은 안 건드림).
+- 밝은 바탕 테스트: `scripts/dev/whitebg.ps1`로 직접 만든 흰 창을 위젯 뒤에 몇 초 깔고 `snap.ps1 -Focus`로 캡처 (사용자 창은 안 건드림).
