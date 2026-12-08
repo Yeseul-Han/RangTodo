@@ -38,6 +38,8 @@ cargo build            # src-tauri 에서 Rust 컴파일 확인
 npm run tauri build    # 설치 파일(.exe/.msi) 생성
 ```
 
+**배포**: 버전은 `tauri.conf.json`·`package.json`·`src-tauri/Cargo.toml` 세 곳을 같이 올린다. 결과는 `src-tauri/target/release/bundle/nsis/*-setup.exe`(나눠 주기용)와 `msi/`. 코드 서명이 없어 처음 실행 때 SmartScreen 경고가 뜬다. 개발 버전과 설치 버전은 identifier가 같아 같은 저장 파일(`%APPDATA%\com.timetable.widget`)을 쓴다.
+
 작업 후에는 최소한 `npm run build` 가 통과하는지 확인한다. 화면 변경은 앱을 실행해 확인한다.
 - **화면 검수 때 꼭 볼 것 (사용자 당부)**: 접힌 창(약 300px)처럼 좁은 창, 오전/오후 표시, 글자 크기 키움에서 글자·툴팁·탭 이름이 잘리거나 넘치지 않는지. 버튼마다 툴팁을 올려 보고, 목록 줄의 정렬(아이콘·시간이 한 줄로 서는지)도 본다. 새 기본 스타일·팔레트면 모든 스타일에서 본다.
 - **테스트 도구는 [scripts/dev/](scripts/dev/README.md)에 있다** (캡처 `snap.ps1`, 자르기 `crop.ps1`, 흰 창 `whitebg.ps1`, 크기 `resize.ps1`, 최소화 확인 `winstate.ps1`, CDP `cdp/eval.mjs`·`drag.mjs`·`hover.mjs`). 스크래치패드에 새로 만들지 말고 이걸 쓰고, 고치거나 새로 만들면 여기에 둔다.

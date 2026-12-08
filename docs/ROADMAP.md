@@ -5,7 +5,8 @@
 - **마지막 갱신**: 2026-12-08
 - **완료**: 1~6단계, 7단계(수면 시간대 표시만 남음), 7.5~7.38 사용자 요청 다듬기. 단계별 내용은 아래 체크리스트
 - **사용자에게 물어볼 것**: 없음 (12-08: 체크 원 같은 물체는 엄격한 대비 기준 필요 없음, 글자만 확실히)
-- **다음 작업**: 7단계 남은 것 — 수면 시간대 표시. 사용자는 아직 설치 파일은 안 만들고 더 고치고 싶어 함. 그다음 "나중에 고려" 항목 (WorkerW 바탕화면 고정, 잠금 시 클릭 통과)
+- **배포**: 12-08 사용자가 배포하기로 함. 0.1.0 설치 파일 빌드 완료 (`src-tauri/target/release/bundle/nsis/TimeTable_0.1.0_x64-setup.exe` 1.5MB, `msi/TimeTable_0.1.0_x64_ko-KR.msi`). 설치 화면 한국어. 코드 서명 없음 → 받는 사람은 SmartScreen "추가 정보 → 실행" 필요. 설치해 보기·올릴 곳은 사용자가 정함
+- **다음 작업**: 7단계 남은 것 — 수면 시간대 표시. 그다음 "나중에 고려" 항목 (WorkerW 바탕화면 고정, 잠금 시 클릭 통과)
 - **메모**:
   - 첫 실행 시 `src/sampleData.ts` 예시 할일이 들어감. 이후엔 `%APPDATA%\com.timetable.widget\state.json`에서 불러옴 (직전 저장본은 `state.backup.json`).
   - 저장 형식은 v9 (자세한 버전 기록은 `src/lib/storage.ts` 맨 위 주석. v9: 시간표 스티커 `unit: "cell"` = 요일 열 너비 비율 + 시각, `panel.sizes` 보기별 창 크기. v8: 스티커 `unit: "px"` = 영역 왼쪽·내용 위에서 px, `ThemeSpec.radius` px·`fontScale`. 스티커마다 `area`(grid/list)·`view`(week/day), `panel.listOnly`·`wideWidth`, `tutorialSeen` = 첫 실행 사용법 투어를 봤는지, `tasks` = 할일 목록, `slots` = 루틴 보관함, `theme` = 스타일 + 4색, `themeSlots` = 내 테마(스티커 배치 포함), `stickers` = 스티커, `panel` = 할일 목록 열림·너비). v1~v4 파일은 불러올 때 자동 변환된다 (v2 매주 블록 → 반복 할일, 이번 주에만 추가한 블록 → 한 번짜리 할일, v3 `themeId` → `theme`, v5 → v6 `tutorialSeen: false`, v6 스티커는 앱이 화면을 잰 뒤 영역 기준으로 바꾸고 하루 보기용 복사본을 만든다).
@@ -99,7 +100,7 @@
 - [x] 창 위치·크기 기억
 - [x] 트레이 아이콘 (✕는 숨기기), 윈도우 시작 시 자동 실행 (설정에서 켜기)
 - [x] 앱 아이콘 (원본: `src-tauri/icons/icon-source.png`, `npx tauri icon`으로 생성)
-- [x] 설치 파일 빌드 (`npm run tauri build` → `src-tauri/target/release/bundle/`)
+- [x] 설치 파일 빌드 (`npm run tauri build` → `src-tauri/target/release/bundle/`). 12-08: 설치 화면 한국어(`bundle.windows.nsis.languages` Korean, `wix.language` ko-KR), `shortDescription`
 
 ## 7.5단계 — 다듬기 (사용자 요청) ✅
 
