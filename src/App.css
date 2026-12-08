@@ -1069,14 +1069,18 @@ button {
 .widget.is-list-only .tools .icon-btn { width: 24px; }
 /* Folded: only "스티커" fits next to the buttons (12-08: the badge used to be hidden, so Alt showed nothing) */
 .widget.is-list-only .mode-badge { margin-left: 0; padding: 3px 6px; white-space: nowrap; flex: none; }
-/* …centered in the free space left of the buttons, not stuck to the edge (12-08) */
-.widget.is-list-only.is-decorating .nav { flex: 1; min-width: 0; justify-content: center; margin-left: -10px; } /* -10 = bar's left padding: same gap to the edge as to the buttons */
-:root[data-style="diary"] .widget.is-list-only.is-decorating .nav { margin-left: 0; } /* keep clear of the binder holes */
+/* …lined up with the list's left edge ("할일" below), at any window width (12-08: centering drifted when widened) */
+.widget.is-list-only.is-decorating .nav { min-width: 0; margin-left: 0; }
+.widget.is-list-only .mode-badge { margin-left: clamp(2px, 100cqw - 222px, var(--badge-in, 2px)); } /* gives way only when the bar is too narrow */
+:root[data-style="diary"] .widget.is-list-only .mode-badge { --badge-in: 22.6px; } /* the list starts right of the binder holes */
 .widget.is-list-only .mode-badge-more { display: none; }
 /* Still too tight (big font, window shrunk further): the icon alone, the dashed outline says the rest */
 .widget.is-list-only .topbar { container: topbar / inline-size; }
 @container topbar (max-width: 254px) {
   .mode-badge-label { display: none; }
+}
+@container topbar (max-width: 280px) {
+  :root[data-style="diary"] .mode-badge-label { display: none; } /* its badge starts further in */
 }
 
 /* Day view list: time on the left, like a to-do list */
