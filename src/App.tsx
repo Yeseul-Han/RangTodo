@@ -1160,7 +1160,10 @@ export default function App() {
           </span>
           {stickerMode && (
             <span className="mode-badge" data-tauri-drag-region>
-              <StickerIcon size={12} /> 스티커 편집 중
+              <StickerIcon size={12} />
+              <span className="mode-badge-label">
+                {" "}스티커<span className="mode-badge-more"> 편집 중</span>
+              </span>
             </span>
           )}
         </div>
@@ -1281,7 +1284,14 @@ export default function App() {
           onDelete={deleteTask}
           onEdit={openEditor}
           onMenu={(id, x, y) => setMenu({ id, x, y })}
-          onClearDone={() => history.set((list) => T.clearDone(list, key))}
+          onClearDone={(ids) => history.set((list) => T.clearDone(list, key, ids))}
+          collapsed={panel.collapsed ?? []}
+          onToggleGroup={(id) =>
+            setPanel((p) => {
+              const cur = p.collapsed ?? [];
+              return { ...p, collapsed: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] };
+            })
+          }
           onRowPointerDown={onRowPointerDown}
         />
       </main>

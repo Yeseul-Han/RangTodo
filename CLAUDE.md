@@ -64,7 +64,7 @@ src/
   components/
     TimeGrid.tsx          시간 그리드 (columns 7개 = 주간, 1개 = 하루) + 포인터 상호작용
                           (드래그 생성·이동·위아래 리사이즈, 더블클릭, 우클릭, 체크 버튼, 목록으로 끌어내기)
-    TaskPanel.tsx         오른쪽 할일 목록 (주간: 지난 일/오늘/이번 주/언젠가/완료 묶음, 하루 보기: 그날 TODO(dayTodo).
+    TaskPanel.tsx         오른쪽 할일 목록 (주간: 지난 일/오늘/이번 주/언젠가 묶음(제목 눌러 접기, panel.collapsed), 끝낸 일은 제자리에 취소선, 하루 보기: 그날 TODO(dayTodo).
                           추가, 체크, 지우기, 접기, 너비 조절, fill = 시간표 접기 때 전체 너비)
     Sparkles.tsx          체크 반짝임 효과 (useSparkles + SparkleLayer)
     BlockEditor.tsx       할일 편집 대화상자 (제목, 요일·시간(칸에 있을 때만), 색, 매주 반복, 메모)
@@ -132,7 +132,7 @@ src-tauri/
 - **요일**: `0` = 월요일 … `6` = 일요일.
 - **할일 수정은 반드시 `lib/tasks.ts` 함수로** 한다 (`addTask`, `placeTask`, `unplaceTask`, `toggleDone`, `updateTask`, `deleteTask`, `clearDone`, `duplicateTask`).
   - `Task.repeat = true`(루틴): `slot`이 있으면 매주 그 칸에 나온다. 체크는 `doneWeek === 이번 주`일 때만이라 월요일이 되면 자동으로 풀린다.
-  - `repeat = false`(한 번): `slot` + `week`가 이번 주일 때만 칸에 나온다. 체크하면 다음 주에도 완료로 남아 "지우기" 전까지 목록에 있다. 지난 주에 놓였던 안 한 일은 칸에서 빠지고 목록 "지난 일"로 간다.
+  - `repeat = false`(한 번): `slot` + `week`가 이번 주일 때만 칸에 나온다. 체크하면 다음 주에도 완료로 남아 "완료 지우기" 전까지 목록(언젠가)에 있다. "완료" 묶음은 없다(12-08) — 끝낸 일은 원래 묶음에서 취소선. 지난 주에 놓였던 안 한 일은 칸에서 빠지고 목록 "지난 일"로 간다.
   - 주가 바뀔 때 데이터를 고치는 작업(rollover)은 없다. 전부 `weekKey`와 오늘 요일로 계산한다 (`isDone`, `isPlaced`, `gridItems`, `groupTasks`).
 - 주는 월요일 날짜 문자열 `weekKey()` ("2026-12-07")로 구분한다.
 - 블록 위치는 그리드 높이 대비 **퍼센트**로 계산해서 창 크기가 바뀌어도 맞게 늘어나게 한다. 한 시간이 `MIN_HOUR_PX`(28px)보다 작아지면 `.week-scroll`이 스크롤된다.

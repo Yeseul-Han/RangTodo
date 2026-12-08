@@ -1,6 +1,6 @@
 import { uiZoom } from "../themes";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Check, ChevronRight, ListTodo, Plus, Repeat, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, ListTodo, Plus, Repeat, X } from "lucide-react";
 import type { Task } from "../types";
 import { DAY_NAMES, formatTime } from "../lib/time";
 import { GROUP_LABELS, dayTodo, groupTasks, isDone, isPlaced, slotLabel, type GroupId } from "../lib/tasks";
@@ -30,12 +30,16 @@ interface Props {
   onEdit: (id: string) => void;
   /** Right-click on a row: the same menu as a block */
   onMenu: (id: string, x: number, y: number) => void;
-  onClearDone: () => void;
+  /** Remove the done one-offs among these ids */
+  onClearDone: (ids: Set<string>) => void;
+  /** Folded-shut groups and how to toggle one */
+  collapsed: string[];
+  onToggleGroup: (id: string) => void;
   /** Press on a row: the parent decides whether it becomes a drag onto the grid */
   onRowPointerDown: (id: string, e: React.PointerEvent) => void;
 }
 
-const ORDER: GroupId[] = ["missed", "today", "week", "someday", "done"];
+const ORDER: GroupId[] = ["missed", "today", "week", "someday"];
 
 export function TaskPanel(props: Props) {
   const { tasks, weekKey: key, todayIdx, locked, open, width, day } = props;
@@ -67,10 +71,9 @@ export function TaskPanel(props: Props) {
   const groups = groupTasks(tasks, key, todayIdx);
   const todo = day === null ? null : dayTodo(tasks, key, todayIdx, day);
   // Progress of today (week view) or of the day shown (day view)
-  const todayTotal = todo
-    ? todo.plan.length
-    : groups.today.length + groups.done.filter((t) => t.slot?.day === todayIdx).length;
-  const todayDone = todo ? todo.plan.filter((t) => isDone(t, key)).length : todayTotal - groups.today.length;
+  const todayList = todo ? todo.plan : groups.today;
+  const todayTotal = todayList.length;
+  const todayDone = todayList.filter((t) => isDone(t, key)).length;
   const dayLabel = day === null ? "오늘" : day === todayIdx ? "오늘" : `${DAY_NAMES[day]}요일`;
   const pending = tasks.filter((t) => !isDone(t, key)).length;
 
@@ -156,17 +159,36 @@ export function TaskPanel(props: Props) {
     );
   }
 
-  function section(id: string, label: string | null, list: Task[], opts: { time?: boolean; doneList?: boolean } = {}) {
+  /**
+   * One group of rows. With a label the head folds it shut (remembered) and counts done/all; done one-offs
+   * can be cleared from the head. Done rows stay in their place, struck through.
+   */
+  function section(id: string, label: string | null, list: Task[], opts: { time?: boolean; className?: string } = {}) {
     if (list.length === 0) return null;
+    const shut = !!label && props.collapsed.includes(id);
+    const done = list.filter((t) => isDone(t, key));
+    const clearable = done.filter((t) => !t.repeat);
     return (
-      <section key={id} className={`group group-${id}`}>
+      <section key={id} className={`group group-${opts.className ?? id} ${shut ? "is-shut" : ""}`}>
         {label && (
           <div className="group-head">
-            <span>{label}</span>
-            <span className="group-count">{list.length}</span>
+            <button className="group-toggle" onClick={() => props.onToggleGroup(id)} aria-expanded={!shut}>
+              {shut ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+              <span>{label}</span>
+              <span className="group-count">{done.length ? `${done.length}/${list.length}` : list.length}</span>
+            </button>
+            {!locked && clearable.length > 0 && (
+              <button
+                className="group-action"
+                data-tip="완료한 일회성 할일 지우기"
+                onClick={() => props.onClearDone(new Set(clearable.map((t) => t.id)))}
+              >
+                완료 지우기
+              </button>
+            )}
           </div>
         )}
-        {list.map((t) => row(t, opts.doneList || isDone(t, key), opts.time))}
+        {!shut && list.map((t) => row(t, isDone(t, key), opts.time))}
       </section>
     );
   }
@@ -224,24 +246,10 @@ export function TaskPanel(props: Props) {
               <div className="tasks-empty">{dayLabel}은 시간표에 잡힌 일이 없어요.</div>
             )}
             {section("plan", null, todo.plan, { time: true })}
-            {section("someday", GROUP_LABELS.someday, todo.someday)}
-            {section("done", GROUP_LABELS.done, todo.somedayDone, { doneList: true })}
+            {section("day-someday", GROUP_LABELS.someday, todo.someday, { className: "someday" })}
           </>
         )}
-        {!todo && ORDER.filter((g) => groups[g].length > 0).map((g) => (
-          <section key={g} className={`group group-${g}`}>
-            <div className="group-head">
-              <span>{GROUP_LABELS[g]}</span>
-              <span className="group-count">{groups[g].length}</span>
-              {g === "done" && !locked && groups.done.some((t) => !t.repeat) && (
-                <button className="group-action" onClick={props.onClearDone}>
-                  지우기
-                </button>
-              )}
-            </div>
-            {groups[g].map((t) => row(t, g === "done"))}
-          </section>
-        ))}
+        {!todo && ORDER.map((g) => section(g, GROUP_LABELS[g], groups[g]))}
       </div>
     </aside>
   );

@@ -681,14 +681,27 @@ button {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 0 2px 4px;
+  margin: 0 0 2px 0;
   font-size: calc(11px * var(--fs, 1));
   font-weight: 600;
   color: var(--c-sub);
 }
+/* The head folds its group shut (12-08) */
+.group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 1px 4px 1px 0;
+  border-radius: 5px;
+  font-weight: inherit;
+  white-space: nowrap;
+}
+.group-toggle:hover { color: var(--c-text); }
+.group-toggle svg { flex: none; }
 .group-missed .group-head { color: var(--c-accent); }
 .group-count { font-weight: 400; } /* no fading: letters keep their contrast (12-08) */
-.group-action { margin-left: auto; font-size: calc(11px * var(--fs, 1)); font-weight: 400; color: var(--c-sub); padding: 0 4px; }
+.group-action { margin-left: auto; flex: none; font-size: calc(11px * var(--fs, 1)); font-weight: 400; color: var(--c-sub); padding: 0 4px; white-space: nowrap; }
 .group-action:hover { color: var(--c-text); }
 
 .task {
@@ -1049,7 +1062,14 @@ button {
 .widget.is-list-only .title { display: none; }
 .widget.is-list-only .tools, .widget.is-list-only .tool-group { gap: 0; }
 .widget.is-list-only .tools .icon-btn { width: 24px; }
-.widget.is-list-only .mode-badge { display: none; }
+/* Folded: only "스티커" fits next to the buttons (12-08: the badge used to be hidden, so Alt showed nothing) */
+.widget.is-list-only .mode-badge { margin-left: 0; padding: 3px 6px; white-space: nowrap; flex: none; }
+.widget.is-list-only .mode-badge-more { display: none; }
+/* Still too tight (big font, window shrunk further): the icon alone, the dashed outline says the rest */
+.widget.is-list-only .topbar { container: topbar / inline-size; }
+@container topbar (max-width: 254px) {
+  .mode-badge-label { display: none; }
+}
 
 /* Day view list: time on the left, like a to-do list */
 .task-time {

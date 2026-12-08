@@ -44,24 +44,27 @@ export function gridItems(tasks: Task[], key: string, todayIdx: number): GridIte
     });
 }
 
-export type GroupId = "missed" | "today" | "week" | "someday" | "done";
+export type GroupId = "missed" | "today" | "week" | "someday";
 
 export const GROUP_LABELS: Record<GroupId, string> = {
   missed: "지난 일",
   today: "오늘",
   week: "이번 주",
   someday: "언젠가",
-  done: "완료",
 };
 
-/** Sort the list into groups. Missed one-offs float to the top so they can be re-planned. */
+/**
+ * Sort the list into groups. Missed one-offs float to the top so they can be re-planned.
+ * Done tasks stay where they were, checked and struck through (12-08: no separate "완료" group — seeing them
+ * ticked off in place feels like progress). A done one-off from an earlier week sits in 언젠가 until cleared.
+ */
 export function groupTasks(tasks: Task[], key: string, todayIdx: number): Record<GroupId, Task[]> {
-  const g: Record<GroupId, Task[]> = { missed: [], today: [], week: [], someday: [], done: [] };
+  const g: Record<GroupId, Task[]> = { missed: [], today: [], week: [], someday: [] };
   for (const t of tasks) {
-    if (isDone(t, key)) g.done.push(t);
-    else if (!isPlaced(t, key)) (t.slot ? g.missed : g.someday).push(t);
+    const done = isDone(t, key);
+    if (!isPlaced(t, key)) (t.slot && !done ? g.missed : g.someday).push(t);
     else if (t.slot!.day === todayIdx) g.today.push(t);
-    else if (t.slot!.day < todayIdx && !t.repeat) g.missed.push(t);
+    else if (!done && t.slot!.day < todayIdx && !t.repeat) g.missed.push(t);
     else g.week.push(t);
   }
   const bySlot = (a: Task, b: Task) =>
@@ -78,7 +81,6 @@ export function groupTasks(tasks: Task[], key: string, todayIdx: number): Record
 export function dayTodo(tasks: Task[], key: string, todayIdx: number, day: number) {
   const plan: Task[] = [];
   const someday: Task[] = [];
-  const somedayDone: Task[] = [];
   const missed: Task[] = [];
   for (const t of tasks) {
     const done = isDone(t, key);
@@ -87,10 +89,10 @@ export function dayTodo(tasks: Task[], key: string, todayIdx: number, day: numbe
       else if (day === todayIdx && !done && !t.repeat && t.slot!.day < todayIdx) missed.push(t);
     } else if (t.slot) {
       if (day === todayIdx && !done) missed.push(t);
-    } else (done ? somedayDone : someday).push(t);
+    } else someday.push(t); // done ones stay in place, struck through
   }
   plan.sort((a, b) => a.slot!.start - b.slot!.start);
-  return { missed, plan, someday, somedayDone };
+  return { missed, plan, someday };
 }
 
 // ---------- mutations ----------
@@ -129,8 +131,9 @@ export function deleteTask(tasks: Task[], id: string): Task[] {
 }
 
 /** Remove finished one-offs. Routines stay: their check clears next week. */
-export function clearDone(tasks: Task[], key: string): Task[] {
-  return tasks.filter((t) => t.repeat || !isDone(t, key));
+/** Remove done one-offs (routines only get unchecked next week); `only` limits it to those ids (one group). */
+export function clearDone(tasks: Task[], key: string, only?: Set<string>): Task[] {
+  return tasks.filter((t) => t.repeat || !isDone(t, key) || (only && !only.has(t.id)));
 }
 
 /** Copy a task. A placed copy goes right after the original if it fits, else the next day. */

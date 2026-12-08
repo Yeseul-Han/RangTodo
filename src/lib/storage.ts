@@ -27,6 +27,8 @@ export interface PanelState {
   foldWidth?: number;
   /** Window size (logical px) the user last gave each view; switching views restores it. Unset = suggested size */
   sizes?: { week?: [number, number]; day?: [number, number] };
+  /** List groups the user folded shut (GroupId, or "day-someday" in the day view) */
+  collapsed?: string[];
 }
 
 /**
